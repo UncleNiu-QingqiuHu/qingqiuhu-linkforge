@@ -1,16 +1,27 @@
-//! 技能（Skill）：扫描、导入、启停。
+//! 技能（Skill）：内置身份技能 + 外部导入技能。
 //!
-//! 技能就是一份带简单 frontmatter 的 Markdown，内容会作为方法论注入系统提示词。
+//! 两类技能，来源与生命周期完全不同：
+//!
+//! 1. **内置技能**：`builtin/<persona>/*.md`，编译期 `include_str!` 进二进制。
+//!    每个身份一套标配方法论，随程序提供、用户不可删除，只能停用
+//!    （停用状态落在 `config.disabled_builtin`，不另建状态文件）。
+//! 2. **导入技能**：从本机其它 Agent 目录扫描并复制进来，对所有身份通用。
+//!
 //! 这里刻意**只读取**其它 Agent 的目录，导入时是「复制一份到本应用」，
 //! 不会改动对方的文件 —— 用户的 Claude Code / WorkBuddy 配置不该被我们动。
 
 use crate::config::AgentStore;
+use crate::persona::Persona;
 use crate::AgentError;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 /// 单个技能最多注入多少字符，避免一篇长文把上下文吃干净。
 pub const MAX_SKILL_CHARS: usize = 6000;
+
+/// 内置技能占注入预算的比例分母：无导入技能时全给内置，
+/// 有导入技能时内置占 2/3、导入占 1/3 —— 身份标配优先于外来的。
+const BUILTIN_BUDGET_SHARE: usize = 3;
 /// 扫描时单个文件的大小上限。
 const MAX_FILE_BYTES: u64 = 200 * 1024;
 /// 扫描目录深度上限。
@@ -22,15 +33,129 @@ pub struct Skill {
     pub slug: String,
     pub name: String,
     pub description: String,
-    /// 导入来源路径，界面展示给用户判断可信度
+    /// 导入来源路径，界面展示给用户判断可信度；内置技能为「内置」
     pub source: String,
     pub imported_at: String,
     #[serde(default = "default_true")]
     pub enabled: bool,
+    /// 是否内置（编译在二进制里：不可删除，只能停用）
+    #[serde(default)]
+    pub builtin: bool,
+    /// 归属身份 id。内置技能必有；导入技能为空，表示所有身份通用
+    #[serde(default)]
+    pub persona: Option<String>,
 }
 
 fn default_true() -> bool {
     true
+}
+
+// ---------------------------------------------------------------- 内置技能
+
+/// 编译期内嵌的内置技能：(slug, 归属身份, 原文)。
+///
+/// 原文含 frontmatter，名称与描述交给 [`parse`] 从文件里读 —— 单一真值，
+/// 不在代码里再写一遍标题，避免改了 md 忘了改代码。
+const BUILTIN_RAW: &[(&str, Persona, &str)] = &[
+    (
+        "network-layered-triage",
+        Persona::Network,
+        include_str!("../builtin/network/layered-triage.md"),
+    ),
+    (
+        "network-ip-planning",
+        Persona::Network,
+        include_str!("../builtin/network/ip-planning.md"),
+    ),
+    (
+        "network-tls-cert-triage",
+        Persona::Network,
+        include_str!("../builtin/network/tls-cert-triage.md"),
+    ),
+    (
+        "ops-change-safety",
+        Persona::Ops,
+        include_str!("../builtin/ops/change-safety.md"),
+    ),
+    (
+        "ops-incident-triage",
+        Persona::Ops,
+        include_str!("../builtin/ops/incident-triage.md"),
+    ),
+    (
+        "ops-script-review",
+        Persona::Ops,
+        include_str!("../builtin/ops/script-review.md"),
+    ),
+    (
+        "whitehat-authorization-gate",
+        Persona::WhiteHat,
+        include_str!("../builtin/whitehat/authorization-gate.md"),
+    ),
+    (
+        "whitehat-exposure-review",
+        Persona::WhiteHat,
+        include_str!("../builtin/whitehat/exposure-review.md"),
+    ),
+    (
+        "whitehat-vuln-verification",
+        Persona::WhiteHat,
+        include_str!("../builtin/whitehat/vuln-verification.md"),
+    ),
+    (
+        "whitehat-remediation-mapping",
+        Persona::WhiteHat,
+        include_str!("../builtin/whitehat/remediation-mapping.md"),
+    ),
+];
+
+/// 一个已解析的内置技能。
+#[derive(Debug, Clone)]
+pub struct BuiltinSkill {
+    pub slug: &'static str,
+    pub persona: Persona,
+    pub name: String,
+    pub description: String,
+    pub body: String,
+}
+
+/// 全部内置技能。
+pub fn builtin_skills() -> Vec<BuiltinSkill> {
+    BUILTIN_RAW
+        .iter()
+        .map(|(slug, persona, raw)| {
+            let parsed = parse(raw, slug);
+            BuiltinSkill {
+                slug,
+                persona: *persona,
+                name: parsed.name,
+                description: parsed.description,
+                body: parsed.body,
+            }
+        })
+        .collect()
+}
+
+/// 某身份的内置技能（按声明顺序）。
+pub fn builtin_for(persona: Persona) -> Vec<BuiltinSkill> {
+    builtin_skills()
+        .into_iter()
+        .filter(|b| b.persona == persona)
+        .collect()
+}
+
+/// 内置技能转成界面用的 [`Skill`]。
+fn builtin_view(b: &BuiltinSkill, enabled: bool) -> Skill {
+    Skill {
+        slug: b.slug.to_string(),
+        name: b.name.clone(),
+        description: b.description.clone(),
+        source: "内置".to_string(),
+        imported_at: String::new(),
+        enabled,
+        builtin: true,
+        persona: Some(b.persona.id().to_string()),
+    }
 }
 
 /// 扫描到的候选技能（尚未导入）。
@@ -317,6 +442,9 @@ pub fn import(store: &AgentStore, path: &Path) -> Result<Skill, AgentError> {
         source: path.to_string_lossy().to_string(),
         imported_at: chrono::Local::now().format("%Y-%m-%d %H:%M").to_string(),
         enabled: true,
+        builtin: false,
+        // 导入的技能不属于任何单一身份，三种身份都可用
+        persona: None,
     };
     write_meta(store, &skill)?;
     Ok(skill)
@@ -373,8 +501,8 @@ fn write_meta(store: &AgentStore, skill: &Skill) -> Result<(), AgentError> {
         .map_err(|e| AgentError::Skill(format!("写入技能元信息失败：{e}")))
 }
 
-/// 列出已导入的技能。
-pub fn list(store: &AgentStore) -> Vec<Skill> {
+/// 只列导入的技能（不含内置）。
+pub fn imported(store: &AgentStore) -> Vec<Skill> {
     let dir = store.skills_dir();
     let Ok(entries) = std::fs::read_dir(&dir) else {
         return Vec::new();
@@ -391,8 +519,44 @@ pub fn list(store: &AgentStore) -> Vec<Skill> {
     out
 }
 
+/// 列出全部技能：内置技能 + 导入技能。
+///
+/// 排序规则是「内置按身份顺序排在前面，导入按名称排在后面」，
+/// 界面直接按这个顺序分组展示，不用再排一次。
+pub fn list(store: &AgentStore) -> Vec<Skill> {
+    let cfg = store.load();
+    let mut out: Vec<Skill> = builtin_skills()
+        .iter()
+        .map(|b| builtin_view(b, !cfg.builtin_disabled(b.slug)))
+        .collect();
+    out.extend(imported(store));
+    out.sort_by(|a, b| sort_rank(a).cmp(&sort_rank(b)).then_with(|| a.name.cmp(&b.name)));
+    out
+}
+
+fn sort_rank(s: &Skill) -> (u8, u8) {
+    match s.persona.as_deref() {
+        Some(id) if s.builtin => {
+            let idx = Persona::ALL
+                .iter()
+                .position(|p| p.id() == id)
+                .unwrap_or(9) as u8;
+            (0, idx)
+        }
+        _ => (1, 0),
+    }
+}
+
+/// 启停技能。内置技能改配置里的停用名单，导入技能改写 meta.json。
 pub fn set_enabled(store: &AgentStore, slug: &str, enabled: bool) -> Result<Skill, AgentError> {
-    let mut skill = list(store)
+    if let Some(b) = builtin_skills().into_iter().find(|b| b.slug == slug) {
+        let mut cfg = store.load();
+        cfg.set_builtin_enabled(slug, enabled);
+        store.save(&cfg).map_err(AgentError::Config)?;
+        return Ok(builtin_view(&b, enabled));
+    }
+
+    let mut skill = imported(store)
         .into_iter()
         .find(|s| s.slug == slug)
         .ok_or_else(|| AgentError::Skill(format!("找不到技能 {slug}")))?;
@@ -402,6 +566,10 @@ pub fn set_enabled(store: &AgentStore, slug: &str, enabled: bool) -> Result<Skil
 }
 
 pub fn delete(store: &AgentStore, slug: &str) -> Result<(), AgentError> {
+    // 内置技能在二进制里，删不掉；允许删除只会让界面和实际状态不一致
+    if builtin_skills().iter().any(|b| b.slug == slug) {
+        return Err(AgentError::Skill("内置技能不能删除，只能停用。".into()));
+    }
     let dir = store.skills_dir().join(slug);
     if !dir.is_dir() {
         return Err(AgentError::Skill(format!("找不到技能 {slug}")));
@@ -409,32 +577,93 @@ pub fn delete(store: &AgentStore, slug: &str) -> Result<(), AgentError> {
     std::fs::remove_dir_all(&dir).map_err(|e| AgentError::Skill(format!("删除失败：{e}")))
 }
 
-/// 读取已启用技能的内容，用于注入系统提示词。
+/// 一次注入的技能内容，按来源分开。
 ///
-/// 总预算按 [`MAX_SKILL_CHARS`] 均分，超出部分截断并注明 ——
-/// 宁可少给一点，也不要把模型上下文挤爆导致回答质量整体下降。
-pub fn enabled_contents(store: &AgentStore, budget: usize) -> Vec<(String, String)> {
-    let enabled: Vec<Skill> = list(store).into_iter().filter(|s| s.enabled).collect();
-    if enabled.is_empty() {
-        return Vec::new();
+/// 提示词里两类的措辞不同（内置是「本身份标配」，导入是「用户自备方法论」），
+/// 所以必须分开返回，不能提前拼成一个列表。
+#[derive(Debug, Default)]
+pub struct Injection {
+    pub builtin: Vec<(String, String)>,
+    pub imported: Vec<(String, String)>,
+}
+
+impl Injection {
+    pub fn is_empty(&self) -> bool {
+        self.builtin.is_empty() && self.imported.is_empty()
     }
-    let per = (budget / enabled.len()).max(400);
-    let mut out = Vec::new();
-    for skill in enabled {
-        let path = store.skills_dir().join(&skill.slug).join("SKILL.md");
-        let Ok(text) = std::fs::read_to_string(path) else {
-            continue;
-        };
-        let body = parse(&text, &skill.name).body;
-        let body = if body.chars().count() > per {
-            let cut: String = body.chars().take(per).collect();
-            format!("{cut}\n…（已截断，完整内容见技能原文）")
-        } else {
-            body
-        };
-        out.push((skill.name, body));
+
+    /// 扁平视图，便于统计与测试。
+    pub fn flat(self) -> Vec<(String, String)> {
+        let mut out = self.builtin;
+        out.extend(self.imported);
+        out
+    }
+}
+
+/// 读取当前身份要注入的技能内容。
+///
+/// 组成：该身份的内置技能（按声明顺序，过滤掉被停用的）+ 全部启用的导入技能。
+/// 预算分配：没有导入技能时全给内置；两者都有时内置占 2/3、导入占 1/3 ——
+/// 身份标配方法论优先级高于外来的。单篇超出额度则截断并注明，
+/// 宁可少给一点，也不要把模型上下文挤爆导致回答质量整体下降。
+pub fn injection(store: &AgentStore, persona: Persona, budget: usize) -> Injection {
+    let cfg = store.load();
+    let builtin: Vec<BuiltinSkill> = builtin_for(persona)
+        .into_iter()
+        .filter(|b| !cfg.builtin_disabled(b.slug))
+        .collect();
+    let imported: Vec<Skill> = imported(store).into_iter().filter(|s| s.enabled).collect();
+    if builtin.is_empty() && imported.is_empty() {
+        return Injection::default();
+    }
+
+    let (builtin_budget, imported_budget) = if imported.is_empty() {
+        (budget, 0)
+    } else if builtin.is_empty() {
+        (0, budget)
+    } else {
+        let b = budget * (BUILTIN_BUDGET_SHARE - 1) / BUILTIN_BUDGET_SHARE;
+        (b, budget - b)
+    };
+
+    let mut out = Injection::default();
+    if !builtin.is_empty() {
+        let per = (builtin_budget / builtin.len()).max(400);
+        for b in &builtin {
+            out.builtin.push((b.name.clone(), clamp_body(&b.body, per)));
+        }
+    }
+    if !imported.is_empty() {
+        let per = (imported_budget / imported.len()).max(400);
+        for skill in &imported {
+            let path = store.skills_dir().join(&skill.slug).join("SKILL.md");
+            let Ok(text) = std::fs::read_to_string(path) else {
+                continue;
+            };
+            let body = parse(&text, &skill.name).body;
+            out.imported
+                .push((skill.name.clone(), clamp_body(&body, per)));
+        }
     }
     out
+}
+
+/// [`injection`] 的扁平视图。
+pub fn enabled_contents(
+    store: &AgentStore,
+    persona: Persona,
+    budget: usize,
+) -> Vec<(String, String)> {
+    injection(store, persona, budget).flat()
+}
+
+fn clamp_body(body: &str, limit: usize) -> String {
+    if body.chars().count() > limit {
+        let cut: String = body.chars().take(limit).collect();
+        format!("{cut}\n…（已截断，完整内容见技能原文）")
+    } else {
+        body.to_string()
+    }
 }
 
 #[cfg(test)]
@@ -541,22 +770,29 @@ mod tests {
             .join("SKILL.md")
             .exists());
 
-        let listed = list(&store);
+        let listed = imported(&store);
         assert_eq!(listed.len(), 1);
         assert_eq!(listed[0].name, "排障手册");
 
         let off = set_enabled(&store, &skill.slug, false).unwrap();
         assert!(!off.enabled);
-        assert!(enabled_contents(&store, 6000).is_empty());
+        // 内置技能仍在注入，但停用的导入技能必须消失
+        let names: Vec<String> = enabled_contents(&store, Persona::Network, 6000)
+            .into_iter()
+            .map(|(n, _)| n)
+            .collect();
+        assert!(!names.iter().any(|n| n == "排障手册"));
 
         set_enabled(&store, &skill.slug, true).unwrap();
-        let contents = enabled_contents(&store, 6000);
-        assert_eq!(contents.len(), 1);
-        assert_eq!(contents[0].0, "排障手册");
-        assert!(contents[0].1.contains("## 内容"));
+        let contents = enabled_contents(&store, Persona::Network, 6000);
+        let mine = contents
+            .iter()
+            .find(|(n, _)| n == "排障手册")
+            .expect("启用的导入技能应被注入");
+        assert!(mine.1.contains("## 内容"));
 
         delete(&store, &skill.slug).unwrap();
-        assert!(list(&store).is_empty());
+        assert!(imported(&store).is_empty());
     }
 
     #[test]
@@ -570,7 +806,7 @@ mod tests {
         let s1 = import(&store, &a).unwrap();
         let s2 = import(&store, &b).unwrap();
         assert_ne!(s1.slug, s2.slug);
-        assert_eq!(list(&store).len(), 2);
+        assert_eq!(imported(&store).len(), 2);
     }
 
     #[test]
@@ -582,9 +818,108 @@ mod tests {
         write(&src, &format!("---\nname: Big\n---\n{body}"));
         import(&store, &src).unwrap();
 
-        let contents = enabled_contents(&store, 800);
-        assert!(contents[0].1.contains("已截断"));
-        assert!(contents[0].1.chars().count() < 1200);
+        let contents = enabled_contents(&store, Persona::Network, 800);
+        let big = contents
+            .iter()
+            .find(|(n, _)| n == "Big")
+            .expect("导入技能应被注入");
+        assert!(big.1.contains("已截断"));
+        assert!(big.1.chars().count() < 1200);
+    }
+
+    #[test]
+    fn every_persona_has_builtin_skills() {
+        for persona in Persona::ALL {
+            let list = builtin_for(persona);
+            assert!(!list.is_empty(), "{} 身份缺少内置技能", persona.id());
+            for b in &list {
+                assert!(!b.name.trim().is_empty(), "{} 缺名称", b.slug);
+                assert!(!b.description.trim().is_empty(), "{} 缺描述", b.slug);
+                assert!(b.body.chars().count() > 200, "{} 正文过短，像是占位", b.slug);
+                // frontmatter 必须被剥掉，注入的是正文
+                assert!(!b.body.starts_with("---"), "{} 正文残留 frontmatter", b.slug);
+            }
+        }
+    }
+
+    #[test]
+    fn builtin_slugs_are_unique() {
+        let all = builtin_skills();
+        let mut slugs: Vec<&str> = all.iter().map(|b| b.slug).collect();
+        let total = slugs.len();
+        slugs.sort_unstable();
+        slugs.dedup();
+        assert_eq!(slugs.len(), total, "内置技能 slug 重复");
+    }
+
+    #[test]
+    fn builtin_skills_are_isolated_by_persona() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = AgentStore::new(dir.path().join("agent"));
+
+        let net: Vec<String> = enabled_contents(&store, Persona::Network, MAX_SKILL_CHARS)
+            .into_iter()
+            .map(|(n, _)| n)
+            .collect();
+        let hat: Vec<String> = enabled_contents(&store, Persona::WhiteHat, MAX_SKILL_CHARS)
+            .into_iter()
+            .map(|(n, _)| n)
+            .collect();
+
+        assert!(net.contains(&"分层排障".to_string()));
+        assert!(!net.contains(&"授权确认清单".to_string()), "网络管理不该注入白帽子技能");
+        assert!(hat.contains(&"授权确认清单".to_string()));
+        assert!(!hat.contains(&"分层排障".to_string()), "白帽子不该注入网络管理技能");
+    }
+
+    #[test]
+    fn disabled_builtin_skill_is_not_injected() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = AgentStore::new(dir.path().join("agent"));
+
+        let before = enabled_contents(&store, Persona::Ops, MAX_SKILL_CHARS);
+        assert!(before.iter().any(|(n, _)| n == "变更安全五问"));
+
+        let off = set_enabled(&store, "ops-change-safety", false).unwrap();
+        assert!(off.builtin && !off.enabled);
+
+        let after = enabled_contents(&store, Persona::Ops, MAX_SKILL_CHARS);
+        assert!(!after.iter().any(|(n, _)| n == "变更安全五问"));
+        assert!(after.len() < before.len());
+
+        // 停用状态要落盘，重开 store 依然生效
+        let reloaded = AgentStore::new(dir.path().join("agent"));
+        let again = enabled_contents(&reloaded, Persona::Ops, MAX_SKILL_CHARS);
+        assert!(!again.iter().any(|(n, _)| n == "变更安全五问"));
+
+        set_enabled(&store, "ops-change-safety", true).unwrap();
+        let back = enabled_contents(&store, Persona::Ops, MAX_SKILL_CHARS);
+        assert!(back.iter().any(|(n, _)| n == "变更安全五问"));
+    }
+
+    #[test]
+    fn builtin_skill_cannot_be_deleted() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = AgentStore::new(dir.path().join("agent"));
+        assert!(delete(&store, "whitehat-authorization-gate").is_err());
+    }
+
+    #[test]
+    fn list_includes_builtin_before_imported() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = AgentStore::new(dir.path().join("agent"));
+        let src = dir.path().join("s").join("SKILL.md");
+        write(&src, "---\nname: 外部技能\n---\n正文");
+        import(&store, &src).unwrap();
+
+        let all = list(&store);
+        assert!(all.len() > 1);
+        assert!(all.iter().any(|s| s.builtin && s.name == "分层排障"));
+        assert!(all.iter().any(|s| !s.builtin && s.name == "外部技能"));
+        // 内置全部排在导入之前
+        let first_imported = all.iter().position(|s| !s.builtin).unwrap();
+        let last_builtin = all.iter().rposition(|s| s.builtin).unwrap();
+        assert!(last_builtin < first_imported);
     }
 
     #[test]

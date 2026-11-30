@@ -17,7 +17,13 @@ pub const ALLOWED_PROGRAMS: [&str; 7] = [
 ];
 
 /// 明显不属于「只读诊断」的参数，直接拒绝。
-const FORBIDDEN_FLAGS: [&str; 6] = ["-f", "/?", "-?", "-j", "-k", "-R"];
+///
+/// `-l` 是指定 ICMP 载荷大小：既能做 MTU 探测（本应用有专门工具），
+/// 也能被用来构造放大流量，所以在命令通道里一律不放。
+const FORBIDDEN_FLAGS: [&str; 7] = ["-f", "/?", "-?", "-j", "-k", "-R", "-l"];
+
+/// `ping -n` 允许的最大次数。只读诊断不需要长时间压测。
+const MAX_PING_COUNT: u32 = 10;
 
 /// 构造工具列表。`allow_commands` 为假时不暴露 `run_command`，
 /// 模型连「我能执行命令」都不知道，比事后拒绝更干净。
@@ -167,6 +173,14 @@ pub fn validate_command(program: &str, args: &[String]) -> Result<(String, Vec<S
             if clean.is_empty() {
                 return Err("ping 需要目标地址。".into());
             }
+            // 次数上限：批量长跑等于压测，不属于只读诊断
+            if let Some(pos) = clean.iter().position(|a| a.eq_ignore_ascii_case("-n")) {
+                if let Some(n) = clean.get(pos + 1).and_then(|v| v.parse::<u32>().ok()) {
+                    if n == 0 || n > MAX_PING_COUNT {
+                        return Err(format!("ping -n 只允许 1–{MAX_PING_COUNT} 次。"));
+                    }
+                }
+            }
         }
         "tracert" => {
             if clean.is_empty() {
@@ -294,6 +308,24 @@ mod tests {
         assert!(validate_command("netstat", &["-s".into()]).is_err());
         assert!(validate_command("ipconfig", &["/release".into()]).is_err());
         assert!(validate_command("ping", &["-t".into(), "1.1.1.1".into()]).is_err());
+    }
+
+    #[test]
+    fn rejects_amplification_flags() {
+        // 大包与长跑都属于压测手法，不是只读诊断
+        assert!(validate_command(
+            "ping",
+            &["-l".into(), "65500".into(), "10.0.0.1".into()]
+        )
+        .is_err());
+        assert!(validate_command(
+            "ping",
+            &["-n".into(), "1000".into(), "10.0.0.1".into()]
+        )
+        .is_err());
+        assert!(validate_command("ping", &["-n".into(), "0".into(), "10.0.0.1".into()]).is_err());
+        // 正常次数仍然放行
+        assert!(validate_command("ping", &["-n".into(), "4".into(), "10.0.0.1".into()]).is_ok());
     }
 
     #[test]

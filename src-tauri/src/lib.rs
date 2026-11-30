@@ -73,6 +73,7 @@ pub fn run() {
             agent::agent_set_key,
             agent::agent_set_active_model,
             agent::agent_set_options,
+            agent::agent_set_persona,
             agent::agent_skills,
             agent::agent_scan_skills,
             agent::agent_import_skill,

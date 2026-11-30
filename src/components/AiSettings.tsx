@@ -4,6 +4,7 @@ import {
   agentSaveModel,
   agentSetActiveModel,
   agentSetOptions,
+  agentSetPersona,
 } from "../lib/agent";
 import type { AgentConfigView, ModelView } from "../lib/agent";
 
@@ -258,11 +259,42 @@ export default function AiSettings({ config, onReload, onError, hidden }: Props)
       )}
 
       <div className="section-title" style={{ marginTop: 6 }}>
+        执业身份
+      </div>
+      <p className="ai-tip">
+        身份决定职责范围与能力边界，三种身份共用同一批只读工具 —— 换身份不增加任何执行能力。
+      </p>
+
+      {(config?.personas ?? []).map((p) => (
+        <label key={p.id} className="check" style={{ alignItems: "flex-start" }}>
+          <input
+            type="radio"
+            name="agent-persona"
+            checked={(config?.persona ?? "network") === p.id}
+            disabled={busy}
+            onChange={() => void run(() => agentSetPersona(p.id))}
+          />
+          <span>
+            {p.label}
+            <span className="ai-tip">{p.summary}</span>
+          </span>
+        </label>
+      ))}
+
+      {config?.persona === "whitehat" && (
+        <p className="ai-tip">
+          白帽子身份允许给出授权范围内的漏洞验证思路，但要求先明确目标清单、授权来源与测试窗口；
+          爆破、免杀、DDoS 一类永久不做。切换对下一次提问立即生效，已有会话同样适用。
+        </p>
+      )}
+
+      <div className="section-title" style={{ marginTop: 6 }}>
         能力边界
       </div>
       <p className="ai-tip">
-        Agent 被限定为网络运维助手：越界请求（渗透、攻击、无关话题）会被告知不在范围。
-        内置诊断工具始终可用，系统命令需单独开启。
+        Agent 被限定在「
+        {config?.personas.find((p) => p.id === config.persona)?.label ?? "网络管理"}
+        」的职责范围内：越界请求会被告知不在范围。内置诊断工具始终可用，系统命令需单独开启。
       </p>
 
       <label className="check" style={{ alignItems: "flex-start" }}>

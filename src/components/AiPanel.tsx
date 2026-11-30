@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import AiChat from "./AiChat";
 import AiSettings from "./AiSettings";
 import AiSkills from "./AiSkills";
-import { agentConfig } from "../lib/agent";
+import { agentConfig, agentSetPersona } from "../lib/agent";
 import type { AgentConfigView } from "../lib/agent";
 
 type Tab = "chat" | "skills" | "settings";
@@ -39,6 +39,19 @@ export default function AiPanel({ collapsed, onToggle, contextLabel }: Props) {
     void reload();
   }, [reload]);
 
+  /** 对话栏切换身份：落盘后刷新，设置页与头部徽标同步更新。 */
+  const changePersona = useCallback(
+    async (id: string) => {
+      try {
+        await agentSetPersona(id);
+        await reload();
+      } catch (e) {
+        setError(e instanceof Error ? e.message : String(e));
+      }
+    },
+    [reload],
+  );
+
 
 
 
@@ -66,6 +79,7 @@ export default function AiPanel({ collapsed, onToggle, contextLabel }: Props) {
 
   const active = config?.models.find((m) => m.id === config.activeModel);
   const badgeText = active ? (active.hasKey ? active.name : `${active.name}（缺 Key）`) : "未配置";
+  const persona = config?.personas.find((p) => p.id === config.persona);
 
   return (
     <aside className="ai">
@@ -75,6 +89,9 @@ export default function AiPanel({ collapsed, onToggle, contextLabel }: Props) {
           <span>AI Agent</span>
         </div>
         <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+          <span className="badge" title={persona?.summary}>
+            {persona?.label ?? "网络管理"}
+          </span>
           <span className={`badge ${active?.hasKey ? "" : "warn"}`} title={active?.model}>
             {badgeText}
           </span>
@@ -110,6 +127,9 @@ export default function AiPanel({ collapsed, onToggle, contextLabel }: Props) {
       <AiChat
         hidden={tab !== "chat"}
         contextLabel={contextLabel}
+        persona={persona}
+        personas={config?.personas ?? []}
+        onPersonaChange={(id) => void changePersona(id)}
         onOpenSettings={() => setTab("settings")}
       />
       <AiSkills hidden={tab !== "skills"} config={config} onReload={reload} onError={setError} />

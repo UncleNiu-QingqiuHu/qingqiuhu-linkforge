@@ -4,6 +4,7 @@
 //! DeepSeek、Kimi、通义千问、智谱、硅基流动、vLLM、Ollama 等绝大多数服务，
 //! 也包含 OpenAI 本身。少一层协议适配，换来的是一处配置即可对接。
 
+use crate::persona::Persona;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -123,6 +124,13 @@ pub struct AgentConfig {
     /// 每条命令执行前是否要用户确认（默认开启）
     #[serde(default = "default_true")]
     pub confirm_commands: bool,
+    /// 当前执业身份（默认网络管理）
+    #[serde(default)]
+    pub persona: Persona,
+    /// 被停用的内置技能 slug。内置技能编译在二进制里，
+    /// 启停状态只能落在配置里 —— 不另建状态文件，避免两处真值。
+    #[serde(default)]
+    pub disabled_builtin: Vec<String>,
 }
 
 impl Default for AgentConfig {
@@ -132,11 +140,26 @@ impl Default for AgentConfig {
             active_model: None,
             allow_commands: false,
             confirm_commands: true,
+            persona: Persona::default(),
+            disabled_builtin: Vec::new(),
         }
     }
 }
 
 impl AgentConfig {
+    /// 该内置技能是否被用户停用。
+    pub fn builtin_disabled(&self, slug: &str) -> bool {
+        self.disabled_builtin.iter().any(|s| s == slug)
+    }
+
+    /// 设置内置技能启停，幂等。
+    pub fn set_builtin_enabled(&mut self, slug: &str, enabled: bool) {
+        self.disabled_builtin.retain(|s| s != slug);
+        if !enabled {
+            self.disabled_builtin.push(slug.to_string());
+        }
+    }
+
     pub fn active(&self) -> Option<&ModelConfig> {
         let id = self.active_model.as_ref()?;
         self.models.iter().find(|m| &m.id == id)

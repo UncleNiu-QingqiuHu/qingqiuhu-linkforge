@@ -2,8 +2,9 @@
 //!
 //! 分层：
 //! - [`config`]：模型接入配置（OpenAI 兼容），不存 API Key
+//! - [`persona`]：执业身份（网络管理 / 运维 / 白帽子），决定视角与边界
 //! - [`secrets`]：API Key 走系统凭据管理器
-//! - [`skills`]：扫描/导入/启停技能（只读扫描其它 Agent 目录，导入是复制）
+//! - [`skills`]：内置身份技能 + 扫描/导入/启停外部技能
 //! - [`prompt`]：角色与边界，系统提示词的唯一来源
 //! - [`chat`]：流式对话与工具调用协议
 //! - [`tools`]：工具定义与命令白名单（执行在应用层）
@@ -16,6 +17,7 @@
 pub mod chat;
 pub mod config;
 pub mod context;
+pub mod persona;
 pub mod prompt;
 pub mod report;
 pub mod secrets;
@@ -26,6 +28,7 @@ pub mod tools;
 pub use chat::{stream_completion, ChatMessage, ToolCall, TurnResult};
 pub use config::{AgentConfig, AgentStore, ModelConfig};
 pub use context::{trim_history, Trimmed, DEFAULT_BUDGET_CHARS};
+pub use persona::Persona;
 pub use secrets::SecretStore;
 pub use report::{export as export_report, render as render_report, ReportContext};
 pub use session::{Session, SessionStore, SessionSummary, StoredMessage, StoredTool};

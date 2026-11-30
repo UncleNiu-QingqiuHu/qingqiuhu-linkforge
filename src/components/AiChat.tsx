@@ -18,6 +18,7 @@ import {
 import type {
   ChatTurn,
   ConfirmRequest,
+  Persona,
   Session,
   SessionSummary,
   ToolEvent,
@@ -36,14 +37,33 @@ interface Props {
   contextLabel: string;
   /** 没有可用模型时引导去设置 */
   onOpenSettings: () => void;
+  /** 当前执业身份：决定空状态文案与示例问题 */
+  persona?: Persona;
+  /** 可选身份（由后端下发，前端不硬编码） */
+  personas: Persona[];
+  /** 切换身份：落盘并刷新配置 */
+  onPersonaChange: (id: string) => void;
   hidden: boolean;
 }
 
-const SUGGESTIONS = [
-  "本机网段里有哪些设备在线？",
-  "10.20.30.40/22 能放多少台主机？",
-  "example.com 的证书还有多少天过期？",
-];
+/** 按身份给示例问题：问什么，直接暴露这个身份能干什么。 */
+const SUGGESTIONS: Record<string, string[]> = {
+  network: [
+    "本机网段里有哪些设备在线？",
+    "10.20.30.40/22 能放多少台主机？",
+    "example.com 的证书还有多少天过期？",
+  ],
+  ops: [
+    "生产交换机改配置前要确认哪些前置条件？",
+    "告警风暴怎么快速收敛成一条可执行判断？",
+    "一份能落地的服务器巡检清单包含哪些项？",
+  ],
+  whitehat: [
+    "我有书面授权的内网段，怎么梳理对外暴露面？",
+    "证书里的 SAN 能暴露哪些容易被忽略的资产？",
+    "发现默认口令后，怎么给出能验收的整改建议？",
+  ],
+};
 
 const TOOL_LABEL: Record<string, string> = {
   subnet_calc: "子网计算",
@@ -83,7 +103,14 @@ function fmtWhen(iso: string): string {
     : `${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-export default function AiChat({ contextLabel, onOpenSettings, hidden }: Props) {
+export default function AiChat({
+  contextLabel,
+  onOpenSettings,
+  persona,
+  personas,
+  onPersonaChange,
+  hidden,
+}: Props) {
   const [messages, setMessages] = useState<Msg[]>([]);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
@@ -411,6 +438,30 @@ export default function AiChat({ contextLabel, onOpenSettings, hidden }: Props) 
         </button>
       </div>
 
+      {/* 身份切换放对话栏：问之前就能看见自己用的是哪个身份 */}
+      {personas.length > 0 && (
+        <div className="persona-bar" role="group" aria-label="执业身份">
+          {personas.map((p) => {
+            const on = p.id === persona?.id;
+            return (
+              <button
+                key={p.id}
+                type="button"
+                className={`persona-chip${on ? " active" : ""}${p.id === "whitehat" ? " hat" : ""}`}
+                title={`${p.summary}\n切换后对下一次提问生效。`}
+                aria-pressed={on}
+                disabled={busy}
+                onClick={() => {
+                  if (!on) onPersonaChange(p.id);
+                }}
+              >
+                {p.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {exported && (
         <div className="alert ok" style={{ margin: "8px 8px 0", fontSize: 11 }}>
           <div style={{ display: "flex", gap: 6, alignItems: "flex-start" }}>
@@ -470,14 +521,14 @@ export default function AiChat({ contextLabel, onOpenSettings, hidden }: Props) 
         {messages.length === 0 ? (
           <div className="ai-empty">
             <p>
-              网络运维助手 · 当前上下文：<strong>{contextLabel}</strong>
+              {persona?.label ?? "网络管理"}助手 · 当前上下文：<strong>{contextLabel}</strong>
             </p>
             <p>
-              我只处理网络与 IT 运维问题，可调用本机的诊断能力获取真实数据；
-              渗透、攻击类请求不在服务范围。
+              {persona?.summary ??
+                "我只处理网络与 IT 运维问题，可调用本机的诊断能力获取真实数据。"}
             </p>
             <div className="suggest">
-              {SUGGESTIONS.map((s) => (
+              {(SUGGESTIONS[persona?.id ?? "network"] ?? SUGGESTIONS.network).map((s) => (
                 <button key={s} onClick={() => void send(s)} type="button">
                   {s}
                 </button>

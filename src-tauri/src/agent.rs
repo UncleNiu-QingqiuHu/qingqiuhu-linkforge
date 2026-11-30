@@ -10,6 +10,7 @@ use crate::paths;
 use chrono::Utc;
 use qqhu_agent::chat::{ChatMessage, ToolCall};
 use qqhu_agent::config::{AgentConfig, AgentStore, ModelConfig};
+use qqhu_agent::persona::Persona;
 use qqhu_agent::prompt::{self, PromptCtx};
 use qqhu_agent::session::{self, Session, SessionStore, SessionSummary, StoredMessage};
 use qqhu_agent::skills::{self, Skill, SkillCandidate};
@@ -61,11 +62,23 @@ pub struct ModelView {
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct PersonaView {
+    pub id: String,
+    pub label: String,
+    pub summary: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct AgentConfigView {
     pub models: Vec<ModelView>,
     pub active_model: Option<String>,
     pub allow_commands: bool,
     pub confirm_commands: bool,
+    /// 当前执业身份 id
+    pub persona: String,
+    /// 可选身份及说明，界面直接渲染，不在前端硬编码
+    pub personas: Vec<PersonaView>,
     /// 凭据存放后端（系统凭据管理器 / 本地文件）
     pub vault_backend: String,
     pub skills: Vec<Skill>,
@@ -105,6 +118,15 @@ fn config_view(cfg: &AgentConfig) -> AgentConfigView {
         active_model: cfg.active_model.clone(),
         allow_commands: cfg.allow_commands,
         confirm_commands: cfg.confirm_commands,
+        persona: cfg.persona.id().to_string(),
+        personas: Persona::ALL
+            .iter()
+            .map(|p| PersonaView {
+                id: p.id().to_string(),
+                label: p.label().to_string(),
+                summary: p.summary().to_string(),
+            })
+            .collect(),
         vault_backend: vault.backend().to_string(),
         skills: skills::list(&store()),
         scan_roots: skills::existing_roots(Some(store().root()))
@@ -190,6 +212,19 @@ pub fn agent_set_options(
     let mut cfg = st.load();
     cfg.allow_commands = allow_commands;
     cfg.confirm_commands = confirm_commands;
+    st.save(&cfg)?;
+    Ok(config_view(&cfg))
+}
+
+/// 切换执业身份。
+///
+/// 只换视角与边界，不换能力：三种身份共用同一批只读诊断工具。
+/// 切换后立即对下一次请求生效（system prompt 每轮重建），已在进行的会话不受影响。
+#[tauri::command]
+pub fn agent_set_persona(persona: String) -> Result<AgentConfigView, String> {
+    let st = store();
+    let mut cfg = st.load();
+    cfg.persona = Persona::parse(&persona);
     st.save(&cfg)?;
     Ok(config_view(&cfg))
 }
@@ -386,12 +421,14 @@ async fn run_chat(
             AgentError::Config(format!("模型「{}」还没有配置 API Key。", model.name))
         })?;
 
-    // 技能正文 + 角色边界一起进系统提示词
-    let skill_contents = skills::enabled_contents(&st, skills::MAX_SKILL_CHARS);
+    // 身份 + 该身份的内置技能 + 用户导入技能，一起进系统提示词
+    let injection = skills::injection(&st, cfg.persona, skills::MAX_SKILL_CHARS);
     let mut system = prompt::system_prompt(&PromptCtx {
+        persona: cfg.persona,
         module: module.as_deref(),
         allow_commands: cfg.allow_commands,
-        skills: &skill_contents,
+        builtin_skills: &injection.builtin,
+        imported_skills: &injection.imported,
     });
 
     // 历史全量发出会在几十轮后撞上下文上限：按预算裁剪，并把「有省略」告诉模型，

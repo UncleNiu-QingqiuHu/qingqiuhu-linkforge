@@ -22,6 +22,16 @@ export interface Skill {
   source: string;
   importedAt: string;
   enabled: boolean;
+  /** 内置技能：随程序提供，不可删除，只能停用 */
+  builtin: boolean;
+  /** 归属身份 id；导入技能为空，表示三种身份通用 */
+  persona: string | null;
+}
+
+export interface Persona {
+  id: string;
+  label: string;
+  summary: string;
 }
 
 export interface SkillCandidate {
@@ -38,6 +48,10 @@ export interface AgentConfigView {
   activeModel: string | null;
   allowCommands: boolean;
   confirmCommands: boolean;
+  /** 当前执业身份 id */
+  persona: string;
+  /** 可选身份及说明（后端下发，前端不硬编码） */
+  personas: Persona[];
   /** 凭据存放后端：系统凭据管理器 / 本地文件 */
   vaultBackend: string;
   skills: Skill[];
@@ -139,6 +153,11 @@ export async function agentSetOptions(
 ): Promise<AgentConfigView> {
   ensure();
   return invoke<AgentConfigView>("agent_set_options", { allowCommands, confirmCommands });
+}
+
+export async function agentSetPersona(persona: string): Promise<AgentConfigView> {
+  ensure();
+  return invoke<AgentConfigView>("agent_set_persona", { persona });
 }
 
 export async function agentScanSkills(): Promise<SkillCandidate[]> {

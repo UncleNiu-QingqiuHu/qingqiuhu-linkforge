@@ -5,7 +5,7 @@ import {
   agentScanSkills,
   agentSetSkillEnabled,
 } from "../lib/agent";
-import type { AgentConfigView, SkillCandidate } from "../lib/agent";
+import type { AgentConfigView, Skill, SkillCandidate } from "../lib/agent";
 
 interface Props {
   config: AgentConfigView | null;
@@ -44,39 +44,41 @@ export default function AiSkills({ config, onReload, onError, hidden }: Props) {
   }
 
   const skills = config?.skills ?? [];
+  const personaLabel = (id: string | null) =>
+    config?.personas.find((p) => p.id === id)?.label ?? "通用";
 
-  return (
-    <div className="ai-body" style={{ display: hidden ? "none" : "flex" }}>
-      <div className="section-title">已导入技能（{skills.length}）</div>
-      <p className="ai-tip">
-        启用后，技能内容会作为方法论注入系统提示词；与安全边界冲突时以边界为准。
-      </p>
+  const currentBuiltin = skills.filter((s) => s.builtin && s.persona === config?.persona);
+  const otherBuiltin = skills.filter((s) => s.builtin && s.persona !== config?.persona);
+  const importedSkills = skills.filter((s) => !s.builtin);
 
-      {skills.length === 0 && <p className="ai-tip">还没有导入技能。可以扫描本机其它 Agent 的技能库。</p>}
-
-      {skills.map((s) => (
-        <div key={s.slug} className="skill-row">
-          <div style={{ minWidth: 0 }}>
-            <div className="model-name">
-              {s.name}
-              {s.enabled ? <span className="tag ok">已启用</span> : <span className="tag">已停用</span>}
-            </div>
-            <div className="ai-tip ellipsis" title={s.description}>
-              {s.description || "（无描述）"}
-            </div>
+  function renderRow(s: Skill) {
+    return (
+      <div key={s.slug} className="skill-row">
+        <div style={{ minWidth: 0 }}>
+          <div className="model-name">
+            {s.name}
+            {s.enabled ? <span className="tag ok">已启用</span> : <span className="tag">已停用</span>}
+            {s.builtin && <span className="tag">{personaLabel(s.persona)}</span>}
+          </div>
+          <div className="ai-tip ellipsis" title={s.description}>
+            {s.description || "（无描述）"}
+          </div>
+          {!s.builtin && (
             <div className="ai-tip mono ellipsis" title={s.source}>
               {s.source}
             </div>
-          </div>
-          <div style={{ display: "flex", gap: 4 }}>
-            <button
-              className="btn"
-              type="button"
-              disabled={busy}
-              onClick={() => void run(() => agentSetSkillEnabled(s.slug, !s.enabled))}
-            >
-              {s.enabled ? "停用" : "启用"}
-            </button>
+          )}
+        </div>
+        <div style={{ display: "flex", gap: 4 }}>
+          <button
+            className="btn"
+            type="button"
+            disabled={busy}
+            onClick={() => void run(() => agentSetSkillEnabled(s.slug, !s.enabled))}
+          >
+            {s.enabled ? "停用" : "启用"}
+          </button>
+          {!s.builtin && (
             <button
               className="btn"
               type="button"
@@ -88,9 +90,40 @@ export default function AiSkills({ config, onReload, onError, hidden }: Props) {
             >
               删除
             </button>
-          </div>
+          )}
         </div>
-      ))}
+      </div>
+    );
+  }
+
+  return (
+    <div className="ai-body" style={{ display: hidden ? "none" : "flex" }}>
+      <div className="section-title">
+        内置技能 · {personaLabel(config?.persona ?? null)}（{currentBuiltin.length}）
+      </div>
+      <p className="ai-tip">
+        随程序提供的身份标配方法论，不可删除，可停用。与能力边界冲突时以边界为准。
+      </p>
+      {currentBuiltin.length === 0 && <p className="ai-tip">该身份暂无内置技能。</p>}
+      {currentBuiltin.map(renderRow)}
+
+      {otherBuiltin.length > 0 && (
+        <details>
+          <summary className="ai-tip">其他身份的内置技能（{otherBuiltin.length}），切换身份后生效</summary>
+          {otherBuiltin.map(renderRow)}
+        </details>
+      )}
+
+      <div className="section-title" style={{ marginTop: 6 }}>
+        导入技能（{importedSkills.length}）
+      </div>
+      <p className="ai-tip">
+        从其它 Agent 导入的技能对所有身份通用；启用后注入系统提示词，与安全边界冲突时以边界为准。
+      </p>
+      {importedSkills.length === 0 && (
+        <p className="ai-tip">还没有导入技能。可以扫描本机其它 Agent 的技能库。</p>
+      )}
+      {importedSkills.map(renderRow)}
 
       <div className="section-title" style={{ marginTop: 6 }}>
         从本机导入
