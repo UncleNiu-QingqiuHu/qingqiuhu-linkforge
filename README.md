@@ -28,6 +28,7 @@ Windows / macOS / Linux 桌面网络工作台，Rust + Tauri 2 + React 实现。
 | 路径追踪（Traceroute）与路径 MTU 探测 | 已完成 |
 | 私有 CA 与证书签发（PEM / PFX 导出） | 已完成 |
 | ACME 证书（Let's Encrypt DNS-01，阿里云 / 腾讯云） | 已完成 |
+| 数字签名（自签证书 / 导入 PFX / RFC 3161 时间戳 / 批量签名 / 验签） | 已完成 |
 | 证书自动续期（到期前 30 天，凭据存系统凭据管理器） | 已完成 |
 | AI Agent（模型接入 / 技能导入 / 角色边界 / 工具调用） | 已完成 |
 | 对话历史落盘与多会话管理 | 已完成 |
@@ -89,6 +90,7 @@ cargo test        # 跑 Rust 单测
 │   ├── qqhu-probe/         # 原生探针：ICMP / TCP / DNS / IP 扫描 / 诊断编排
 │   ├── qqhu-report/        # Markdown 报告渲染 / 历史索引与对比
 │   ├── qqhu-pki/           # 私有 CA 与证书签发（PEM / PFX）
+│   ├── qqhu-codesign/      # Windows 数字签名（Authenticode / RFC 3161，纯 Rust）
 │   ├── qqhu-acme/          # ACME DNS-01 签发与自动续期
 │   ├── qqhu-secret/        # 凭据存储（系统凭据管理器）
 │   └── qqhu-agent/         # AI Agent：模型接入、流式对话、工具调用、技能与身份
@@ -97,6 +99,8 @@ cargo test        # 跑 Rust 单测
 │   ├── components/         # Sidebar / AiPanel / AiChat / AiSettings / AiSkills
 │   ├── modules/            # 各功能页面
 │   └── lib/                # 类型契约与 IPC 封装、i18n、主题
+├── docs/                   # 设计文档（code-signing.md 等）
+├── scripts/                # 发布辅助脚本（sign-release.ps1）
 ├── ThirdParty/             # 随包分发的第三方工具（iperf3 等）
 └── skills/                 # AI Agent 可加载的技能定义
 ```
@@ -169,7 +173,8 @@ ICMP 走二层，内核必须先解析 MAC 才能发包，探活完成后邻居�
 
 - [x] `AppPaths`：跨平台可写目录解析（mac/Linux 不能写 app 包内部）
 - [ ] CI 三平台矩阵（windows / macos / ubuntu 跑 `cargo check` + `cargo test`）
-- [ ] 安装包签名与自动更新链路
+- [x] 数字签名（证书身份 / 时间戳 / 批量签名 / 验签，见 [docs/code-signing.md](docs/code-signing.md)）
+- [ ] 自动更新链路
 - [ ] `qqhu-cli`：报告对拍与批量诊断入口
 
 ## 许可证

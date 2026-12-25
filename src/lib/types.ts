@@ -565,3 +565,130 @@ export interface RenewEvent {
   message: string;
   ok: boolean | null;
 }
+
+// ---------------------------------------------------------------- 数字签名
+
+export interface CodeSignCertMeta {
+  id: string;
+  /** ca 或 identity */
+  kind: string;
+  /** 签名身份所属 CA（导入的身份可能为空） */
+  caId?: string | null;
+  commonName: string;
+  subject: string;
+  issuer: string;
+  serial: string;
+  /** SHA-256 指纹，冒号分隔大写十六进制 */
+  fingerprint: string;
+  keyAlgorithm: string;
+  /** generated / imported */
+  source: string;
+  isCa: boolean;
+  createdAt: string;
+  notBefore: string;
+  notAfter: string;
+  daysRemaining: number;
+}
+
+export interface CodeSignOverview {
+  cas: CodeSignCertMeta[];
+  identities: CodeSignCertMeta[];
+  /** 证书库根目录（私钥为加密 PKCS#12） */
+  rootDir: string;
+  /** 保护口令的存放后端（系统凭据管理器） */
+  secretBackend: string;
+  /** 内置默认时间戳服务地址 */
+  defaultTsa: string[];
+}
+
+export interface CodeSignCaSpec {
+  commonName: string;
+  organization?: string | null;
+  organizationalUnit?: string | null;
+  country?: string | null;
+  state?: string | null;
+  locality?: string | null;
+  validityDays?: number | null;
+  keyBits?: number | null;
+}
+
+export interface CodeSignIdentitySpec {
+  caId?: string | null;
+  commonName: string;
+  organization?: string | null;
+  organizationalUnit?: string | null;
+  country?: string | null;
+  validityDays?: number | null;
+  keyBits?: number | null;
+}
+
+export type CodeSignOutputMode = "inPlace" | "backup" | "outDir";
+
+export interface CodeSignSignOptions {
+  paths: string[];
+  recursive?: boolean;
+  extensions?: string[];
+  tsaUrls?: string[];
+  allowNoTimestamp?: boolean;
+  skipThirdParty?: boolean;
+  outputMode?: CodeSignOutputMode;
+  outDir?: string | null;
+  concurrency?: number | null;
+}
+
+export interface CodeSignFileResult {
+  path: string;
+  fileName: string;
+  status: "signed" | "skipped" | "failed";
+  message: string;
+  sizeBefore: number;
+  sizeAfter: number;
+  sha256Before: string;
+  sha256After: string;
+  signerSubject: string;
+  signerFingerprint: string;
+  timestampTime?: string | null;
+  tsaSubject?: string | null;
+  timestamped: boolean;
+  hadPreviousSignature: boolean;
+}
+
+export interface CodeSignBatchResult {
+  total: number;
+  signed: number;
+  skipped: number;
+  failed: number;
+  startedAt: string;
+  finishedAt: string;
+  results: CodeSignFileResult[];
+}
+
+export interface CodeSignTimestampInfo {
+  present: boolean;
+  /** rfc3161 或 pkcs9 */
+  kind: string;
+  genTime?: string | null;
+  tsaSubject?: string | null;
+  messageImprintMatches: boolean;
+}
+
+export interface CodeSignVerifyReport {
+  path: string;
+  fileName: string;
+  status: "valid" | "untrusted" | "invalid" | "unsigned";
+  message: string;
+  peDigestOk: boolean;
+  signatureOk: boolean;
+  digestAlgorithm: string;
+  signerSubject: string;
+  signerIssuer: string;
+  signerFingerprint: string;
+  serial: string;
+  notBefore?: string | null;
+  notAfter?: string | null;
+  timestamp?: CodeSignTimestampInfo | null;
+  /** Windows 上 WinVerifyTrust 的原始返回值 */
+  windowsTrustCode?: number | null;
+  /** 是否已通过系统信任校验 */
+  systemTrusted: boolean;
+}

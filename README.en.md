@@ -27,6 +27,7 @@ It integrates network connectivity diagnostics, subnet calculation, IP / MAC sca
 | Route trace (traceroute) and path MTU discovery | Done |
 | Private CA and certificate issuing (PEM / PFX export) | Done |
 | ACME certificates (Let's Encrypt DNS-01, Aliyun / Tencent Cloud) | Done |
+| Digital signature (self-signed cert / PFX import / RFC 3161 timestamp / batch signing / verification) | Done |
 | Automatic certificate renewal (30 days before expiry, credentials in system keychain) | Done |
 | AI Agent (model access / skill import / persona boundaries / tool calling) | Done |
 | Conversation history persistence and multi-session management | Done |
@@ -85,6 +86,7 @@ The About page shows the actual path and offers an "Open folder" button.
 │   ├── qqhu-probe/         # native probes: ICMP / TCP / DNS / IP scan / diagnostics orchestration
 │   ├── qqhu-report/        # Markdown report rendering / history index and comparison
 │   ├── qqhu-pki/           # private CA and certificate issuing (PEM / PFX)
+│   ├── qqhu-codesign/      # Windows digital signature (Authenticode / RFC 3161, pure Rust)
 │   ├── qqhu-acme/          # ACME DNS-01 issuing and renewal
 │   ├── qqhu-secret/        # secret storage (system keychain)
 │   └── qqhu-agent/         # AI Agent: providers, streaming, tools, skills, personas

@@ -427,6 +427,13 @@ pub fn pki_dir() -> PathBuf {
     subdir(root(), "pki")
 }
 
+/// 数字签名目录：`codesign/`，内含 `cas/`、`identities/`、`exports/`、`manifests/`。
+///
+/// 私钥不明文落盘：以随机口令加密的 PKCS#12 存放，口令在系统凭据管理器。
+pub fn codesign_dir() -> PathBuf {
+    subdir(root(), "codesign")
+}
+
 /// AI Agent 目录：`agent/`，内含 `config.json`、`skills/` 与 `sessions/`。
 ///
 /// 模型 API Key 不在这里 —— 它走系统凭据管理器，目录里只有模型元信息。

@@ -86,6 +86,8 @@ fn available_modules(caps: &CapabilitySet) -> Vec<ModuleInfo> {
     push_if(&mut out, caps.ssl_cert, "sslCert", "SSL 证书", "shield");
     push_if(&mut out, caps.ssl_cert, "pki", "证书签发", "key");
     push_if(&mut out, caps.ssl_cert, "acme", "ACME 证书", "cloud");
+    #[cfg(target_os = "windows")]
+    push_if(&mut out, caps.code_signing, "codeSign", "数字签名", "signature");
 
     // 关于与许可为纯信息页，与平台能力无关，恒定可用。
     out.push(module("about", "关于", "info"));

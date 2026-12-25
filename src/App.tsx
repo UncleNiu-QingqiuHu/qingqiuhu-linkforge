@@ -12,6 +12,7 @@ import MacScan from "./modules/MacScan";
 import SslCert from "./modules/SslCert";
 import PkiCerts from "./modules/PkiCerts";
 import AcmeCert from "./modules/AcmeCert";
+import CodeSign from "./modules/CodeSign";
 import About from "./modules/About";
 import License from "./modules/License";
 import { t, setLang, useLang } from "./lib/i18n";
@@ -65,6 +66,11 @@ const VIEWS: Record<string, ModuleView> = {
     title: "ACME 证书",
     desc: "Let's Encrypt 免费证书（DNS-01 验证）",
     render: () => <AcmeCert />,
+  },
+  codeSign: {
+    title: "数字签名",
+    desc: "Authenticode 签名、RFC 3161 时间戳与批量验签",
+    render: () => <CodeSign />,
   },
   about: {
     title: "关于",

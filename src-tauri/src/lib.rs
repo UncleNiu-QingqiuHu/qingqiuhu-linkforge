@@ -1,6 +1,7 @@
 //! 应用入口：注册命令、初始化日志。
 
 pub mod agent;
+pub mod codesign;
 pub mod commands;
 pub mod paths;
 pub mod renewal;
@@ -50,6 +51,19 @@ pub fn run() {
             commands::pki_export_pfx,
             commands::pki_cert_text,
             commands::pki_dir_of,
+            codesign::codesign_overview,
+            codesign::codesign_create_ca,
+            codesign::codesign_issue_identity,
+            codesign::codesign_import_pfx,
+            codesign::codesign_delete_ca,
+            codesign::codesign_delete_identity,
+            codesign::codesign_export_root,
+            codesign::codesign_export_pfx,
+            codesign::codesign_dir_of,
+            codesign::codesign_collect_files,
+            codesign::codesign_sign_batch,
+            codesign::codesign_verify_files,
+            codesign::codesign_save_manifest,
             commands::acme_overview,
             commands::acme_issue,
             commands::acme_delete_cert,

@@ -27,6 +27,7 @@ qqhu-sys = { path = "../crates/qqhu-sys" }
 qqhu-probe = { path = "../crates/qqhu-probe" }
 qqhu-report = { path = "../crates/qqhu-report" }
 qqhu-pki = { path = "../crates/qqhu-pki" }
+qqhu-codesign = { path = "../crates/qqhu-codesign" }
 qqhu-acme = { path = "../crates/qqhu-acme" }
 qqhu-agent = { path = "../crates/qqhu-agent" }
 uuid = { workspace = true }

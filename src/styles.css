@@ -1695,3 +1695,39 @@ code {
   opacity: 0.4;
   cursor: default;
 }
+
+/* ---------------------------------------------------------------- 代码签名 */
+
+/* 多行路径输入：与 .input 同一套边框/聚焦样式，高度可拖拽 */
+.textarea {
+  width: 100%;
+  min-height: 84px;
+  padding: 8px 10px;
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  color: var(--text);
+  outline: none;
+  resize: vertical;
+  line-height: 1.55;
+  transition: border-color 0.12s, box-shadow 0.12s;
+}
+
+.textarea:focus {
+  border-color: var(--accent-dim);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.textarea.mono {
+  font-family: var(--mono);
+  font-size: 13px;
+  letter-spacing: 0.2px;
+}
+
+/* 多个复选框/单选项并排，窄容器自动换行 */
+.check-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+}

@@ -23,6 +23,14 @@ import type {
   CertMeta,
   CertSpec,
   CertText,
+  CodeSignBatchResult,
+  CodeSignCaSpec,
+  CodeSignCertMeta,
+  CodeSignFileResult,
+  CodeSignIdentitySpec,
+  CodeSignOverview,
+  CodeSignSignOptions,
+  CodeSignVerifyReport,
   MtuReport,
   PkiOverview,
   SslCheckReport,
@@ -352,4 +360,94 @@ export async function onAcmeRenew(
 ): Promise<() => void> {
   if (!isTauri) return () => undefined;
   return listen<RenewEvent>("acme-renew", (e) => handler(e.payload));
+}
+
+// ---------------------------------------------------------------- 数字签名
+
+export async function codesignOverview(): Promise<CodeSignOverview> {
+  if (!isTauri) throw new Error("数字签名需要 Rust 后端，请在 Tauri 窗口中运行。");
+  return invoke<CodeSignOverview>("codesign_overview");
+}
+
+export async function codesignCreateCa(spec: CodeSignCaSpec): Promise<CodeSignCertMeta> {
+  if (!isTauri) throw new Error("数字签名需要 Rust 后端，请在 Tauri 窗口中运行。");
+  return invoke<CodeSignCertMeta>("codesign_create_ca", { spec });
+}
+
+export async function codesignIssueIdentity(spec: CodeSignIdentitySpec): Promise<CodeSignCertMeta> {
+  if (!isTauri) throw new Error("数字签名需要 Rust 后端，请在 Tauri 窗口中运行。");
+  return invoke<CodeSignCertMeta>("codesign_issue_identity", { spec });
+}
+
+export async function codesignImportPfx(pfxPath: string, password: string): Promise<CodeSignCertMeta> {
+  if (!isTauri) throw new Error("数字签名需要 Rust 后端，请在 Tauri 窗口中运行。");
+  return invoke<CodeSignCertMeta>("codesign_import_pfx", { pfxPath, password });
+}
+
+export async function codesignDeleteCa(id: string): Promise<void> {
+  if (!isTauri) throw new Error("数字签名需要 Rust 后端，请在 Tauri 窗口中运行。");
+  return invoke<void>("codesign_delete_ca", { id });
+}
+
+export async function codesignDeleteIdentity(id: string): Promise<void> {
+  if (!isTauri) throw new Error("数字签名需要 Rust 后端，请在 Tauri 窗口中运行。");
+  return invoke<void>("codesign_delete_identity", { id });
+}
+
+/** 导出根证书 DER，返回落盘路径。 */
+export async function codesignExportRoot(caId: string): Promise<string> {
+  if (!isTauri) throw new Error("数字签名需要 Rust 后端，请在 Tauri 窗口中运行。");
+  return invoke<string>("codesign_export_root", { caId });
+}
+
+/** 按指定口令导出签名身份 PFX，返回落盘路径。 */
+export async function codesignExportPfx(id: string, password: string): Promise<string> {
+  if (!isTauri) throw new Error("数字签名需要 Rust 后端，请在 Tauri 窗口中运行。");
+  return invoke<string>("codesign_export_pfx", { id, password });
+}
+
+export async function codesignDirOf(kind: "ca" | "identity", id: string): Promise<string> {
+  if (!isTauri) throw new Error("数字签名需要 Rust 后端，请在 Tauri 窗口中运行。");
+  return invoke<string>("codesign_dir_of", { kind, id });
+}
+
+/** 预扫描待签名文件列表（去重后的绝对路径）。 */
+export async function codesignCollectFiles(
+  paths: string[],
+  recursive: boolean,
+  extensions: string[],
+): Promise<string[]> {
+  if (!isTauri) throw new Error("数字签名需要 Rust 后端，请在 Tauri 窗口中运行。");
+  return invoke<string[]>("codesign_collect_files", { paths, recursive, extensions });
+}
+
+/** 批量签名：逐文件进度通过 codesign-progress 事件推送，全部结束返回汇总。 */
+export async function codesignSignBatch(
+  identityId: string,
+  options: CodeSignSignOptions,
+): Promise<CodeSignBatchResult> {
+  if (!isTauri) throw new Error("数字签名需要 Rust 后端，请在 Tauri 窗口中运行。");
+  return invoke<CodeSignBatchResult>("codesign_sign_batch", { identityId, options });
+}
+
+export async function codesignVerifyFiles(paths: string[]): Promise<CodeSignVerifyReport[]> {
+  if (!isTauri) throw new Error("数字签名需要 Rust 后端，请在 Tauri 窗口中运行。");
+  return invoke<CodeSignVerifyReport[]>("codesign_verify_files", { paths });
+}
+
+/** 保存批量签名 manifest；outPath 留空时写入默认 manifests 目录。 */
+export async function codesignSaveManifest(
+  batch: CodeSignBatchResult,
+  outPath?: string,
+): Promise<string> {
+  if (!isTauri) throw new Error("数字签名需要 Rust 后端，请在 Tauri 窗口中运行。");
+  return invoke<string>("codesign_save_manifest", { batch, outPath });
+}
+
+/** 订阅批量签名逐文件进度，返回取消订阅函数。 */
+export async function onCodeSignProgress(
+  cb: (r: CodeSignFileResult) => void,
+): Promise<() => void> {
+  if (!isTauri) return () => undefined;
+  return listen<CodeSignFileResult>("codesign-progress", (e) => cb(e.payload));
 }

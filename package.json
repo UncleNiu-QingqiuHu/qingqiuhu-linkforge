@@ -1,7 +1,7 @@
 {
   "name": "qqhu-workbench",
   "private": true,
-  "version": "4.0.0-alpha.19",
+  "version": "4.0.0-alpha.20",
   "type": "module",
   "scripts": {
     "dev": "vite",

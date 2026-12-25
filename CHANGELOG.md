@@ -4,6 +4,19 @@
 > 从 4.0.0 起，本项目改用 Rust + Tauri 重写。下方 `3.x` 记录属于 Python + tkinter 实现，
 > 该实现已归档到 `legacy/python-v3` 分支，仅保留查阅。
 
+## [4.0.0-alpha.20] — 2026-12-25
+
+### 新增
+- **数字签名模块（Windows Authenticode，纯 Rust）**：新增独立 crate `qqhu-codesign`，不依赖 signtool 等外部工具，三平台可编译，
+  包含 DER 编解码、RSA-2048/3072 密钥与 X.509 证书、自签根 CA 与数字签名叶证书（EKU Code Signing）、PFX 导入 / 导出、
+  PE32 / PE32+ 解析与 Authenticode 摘要、PKCS#7 SignedData 组装与解析、RFC 3161 时间戳客户端与 token 校验、
+  批量签名（目录递归、扩展名过滤、并发、跳过第三方已签、临时文件原子替换、manifest 输出）以及验签（Windows 下由 WinVerifyTrust 终判）。
+- **证书库与私钥保护**：证书存放在数据目录 `codesign/` 下，私钥统一以随机口令加密的 PKCS#12 保存，口令进系统凭据管理器，不再明文落盘；
+  根证书可导出 `.cer` 供域内 GPO 部署到「受信任的根证书颁发机构」。
+- **界面与命令行**：新增 Windows 专属导航模块「数字签名」，页内分证书身份、批量签名、验签三块，签名过程通过 `codesign-progress` 事件实时回报；
+  新增 `qqhu-codesign` 命令行（ca / cert / sign / verify 子命令）并支持 Tauri `signCommand` 快捷模式，附 `scripts/sign-release.ps1` 固定「签载荷 → 打包 → 签安装包」顺序。
+- **设计文档**：新增 `docs/code-signing.md`，记录定稿设计、阶段拆分、验收证据与使用方式。
+
 ## [4.0.0-alpha.19] — 2026-12-25
 
 ### 新增
