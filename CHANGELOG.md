@@ -17,6 +17,13 @@
   新增 `qqhu-codesign` 命令行（ca / cert / sign / verify 子命令）并支持 Tauri `signCommand` 快捷模式，附 `scripts/sign-release.ps1` 固定「签载荷 → 打包 → 签安装包」顺序。
 - **设计文档**：新增 `docs/code-signing.md`，记录定稿设计、阶段拆分、验收证据与使用方式。
 
+### 实测
+- `cargo test -p qqhu-codesign`：32 通过 / 0 失败；`cargo check --workspace` 与 `pnpm build` 通过。
+- 自签根 CA + 数字签名叶证书签真实 exe 并附加 DigiCert RFC 3161 时间戳，`signtool verify /pa /v` 退出码 0、`Get-AuthenticodeSignature` 判 `Valid`，时间戳与证书链正确显示。
+- 用同一证书由 `signtool sign` 签出的文件经自研验签为 `valid`，与 Windows 官方工具双向互认；无时间戳签名同样有效。
+- 批量签名 exe / dll 均 `Valid`，manifest 记录的 SHA-256 与文件实际哈希逐一一致；PFX 导入、重签回归通过。
+- 已知限制：PFX 导入仅支持旧式 PBE（3DES/RC2），PBES2/AES 的现代 PFX 待后续补齐；过期证书 + 时间戳场景与 `scripts/sign-release.ps1` 整链路尚未实机执行。
+
 ## [4.0.0-alpha.19] — 2026-12-25
 
 ### 新增
