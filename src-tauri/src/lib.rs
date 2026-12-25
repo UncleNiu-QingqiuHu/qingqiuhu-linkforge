@@ -4,6 +4,7 @@ pub mod agent;
 pub mod commands;
 pub mod paths;
 pub mod renewal;
+pub mod tray;
 
 pub fn run() {
     tauri::Builder::default()
@@ -30,8 +31,11 @@ pub fn run() {
             }
             // 后台续期：启动即检查一次，之后每 6 小时一轮
             renewal::spawn(app.handle().clone());
+            // 托盘常驻：关闭窗口后应用继续留在托盘
+            tray::setup(app.handle())?;
             Ok(())
         })
+        .on_window_event(|window, event| tray::on_window_event(window, event))
         .invoke_handler(tauri::generate_handler![
             commands::app_info,
             commands::local_network,

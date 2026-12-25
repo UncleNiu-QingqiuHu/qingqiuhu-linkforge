@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { licenseText } from "../lib/api";
 
+import { t } from "../lib/i18n";
 export default function License() {
   const [text, setText] = useState("");
   const [err, setErr] = useState("");
@@ -20,18 +21,18 @@ export default function License() {
           <span className="card-title">MIT License</span>
           <button
             className="btn"
-            style={{ height: 26, padding: "0 10px", fontSize: 11 }}
+            style={{ height: 26, padding: "0 10px", fontSize: 12 }}
             onClick={() => void navigator.clipboard.writeText(text)}
             type="button"
           >
-            复制全文
+{t("复制全文")}
           </button>
         </div>
         <p className="about-copy dim" style={{ marginBottom: 12 }}>
-          允许商业使用、修改、分发与再授权，唯一义务是在副本中保留版权声明与本许可声明。软件按「现状」提供，不附带任何担保。
+{t("允许商业使用、修改、分发与再授权，唯一义务是在副本中保留版权声明与本许可声明。软件按「现状」提供，不附带任何担保。")}
         </p>
         <pre className="pre" style={{ maxHeight: 460, whiteSpace: "pre-wrap", lineHeight: 1.75 }}>
-          {text || "正在读取…"}
+          {text || t("正在读取…")}
         </pre>
       </section>
     </div>

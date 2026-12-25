@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import { t, tf } from "../lib/i18n";
 import {
   acmeCertText,
   acmeCheckRenewals,
@@ -176,11 +177,11 @@ export default function AcmeCert() {
   async function issue() {
     const domains = parseDomains(domainsText);
     if (domains.length === 0) {
-      setError("请填写至少一个域名。");
+      setError(t("请填写至少一个域名。"));
       return;
     }
     if (!ak.trim() || !sk.trim()) {
-      setError("请填写 AccessKey ID 与 Secret。");
+      setError(t("请填写 AccessKey ID 与 Secret。"));
       return;
     }
 
@@ -201,9 +202,9 @@ export default function AcmeCert() {
         enableAutoRenew: autoRenew,
       });
       setNotice(
-        `证书已签发：${meta.primaryDomain}，有效期至 ${fmtDate(meta.notAfter)}。` +
-          (meta.staging ? "（测试环境证书不被浏览器信任，仅用于验证流程）" : "") +
-          (meta.autoRenew ? " 已开启自动续期。" : ""),
+        tf("证书已签发：{0}，有效期至 {1}。", meta.primaryDomain, fmtDate(meta.notAfter)) +
+          (meta.staging ? t("（测试环境证书不被浏览器信任，仅用于验证流程）") : "") +
+          (meta.autoRenew ? t(" 已开启自动续期。") : ""),
       );
       // 申请成功后不再保留密钥输入，减少旁观者看到的机会
       setSk("");
@@ -229,15 +230,15 @@ export default function AcmeCert() {
 
   async function copy(text: string, label: string) {
     await navigator.clipboard.writeText(text).catch(() => undefined);
-    setNotice(`${label}已复制到剪贴板。`);
+    setNotice(tf("{0}已复制到剪贴板。", label));
   }
 
   async function exportPfx(id: string) {
     if (pfxPass.length < 4) {
-      setError("PFX 口令至少 4 位：Windows 导入时对空口令兼容性很差。");
+      setError(t("PFX 口令至少 4 位：Windows 导入时对空口令兼容性很差。"));
       return;
     }
-    const path = await run(() => acmeExportPfx(id, pfxPass), "PFX 已导出。");
+    const path = await run(() => acmeExportPfx(id, pfxPass), t("PFX 已导出。"));
     if (path) setPfxPath(path);
   }
 
@@ -247,8 +248,8 @@ export default function AcmeCert() {
   }
 
   async function remove(id: string) {
-    if (!window.confirm("删除后私钥与证书文件将一并移除，且无法恢复。确认删除？")) return;
-    const ok = await run(() => acmeDeleteCert(id), "证书已删除。");
+    if (!window.confirm(t("删除后私钥与证书文件将一并移除，且无法恢复。确认删除？"))) return;
+    const ok = await run(() => acmeDeleteCert(id), t("证书已删除。"));
     if (ok !== null) {
       if (detailId === id) {
         setDetail(null);
@@ -261,8 +262,8 @@ export default function AcmeCert() {
 
   /** 关闭自动续期：同时删除已保存的凭据。 */
   async function disableAuto(id: string) {
-    if (!window.confirm("关闭后不再自动续期，已保存的 DNS 凭据也会被删除。继续？")) return;
-    const meta = await run(() => acmeSetAutoRenew(id, false), "已关闭自动续期，凭据已删除。");
+    if (!window.confirm(t("关闭后不再自动续期，已保存的 DNS 凭据也会被删除。继续？"))) return;
+    const meta = await run(() => acmeSetAutoRenew(id, false), t("已关闭自动续期，凭据已删除。"));
     if (meta) {
       await refresh();
       await refreshStatus();
@@ -278,7 +279,7 @@ export default function AcmeCert() {
             accessKeyId: ak.trim(),
             accessKeySecret: sk.trim(),
           }),
-        "已开启自动续期，凭据已保存。",
+        t("已开启自动续期，凭据已保存。"),
       );
       if (meta) {
         setSk("");
@@ -294,7 +295,7 @@ export default function AcmeCert() {
 
   async function confirmEnableAuto(id: string) {
     if (!autoAk.trim() || !autoSk.trim()) {
-      setError("请填写 AccessKey ID 与 Secret。");
+      setError(t("请填写 AccessKey ID 与 Secret。"));
       return;
     }
     const meta = await run(
@@ -303,7 +304,7 @@ export default function AcmeCert() {
           accessKeyId: autoAk.trim(),
           accessKeySecret: autoSk.trim(),
         }),
-      "已开启自动续期，凭据已保存。",
+      t("已开启自动续期，凭据已保存。"),
     );
     if (meta) {
       setAutoFor("");
@@ -320,7 +321,7 @@ export default function AcmeCert() {
     setRunning(true);
     try {
       const meta = await acmeRenewNow(id);
-      setNotice(`续期成功：${meta.primaryDomain}，新的有效期至 ${fmtDate(meta.notAfter)}。`);
+      setNotice(tf("续期成功：{0}，新的有效期至 {1}。", meta.primaryDomain, fmtDate(meta.notAfter)));
       await refresh();
       await refreshStatus();
       await openDetail(meta.id);
@@ -339,7 +340,7 @@ export default function AcmeCert() {
     setRunning(true);
     try {
       await acmeCheckRenewals();
-      setNotice("已完成一轮续期检查。");
+      setNotice(t("已完成一轮续期检查。"));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -355,10 +356,11 @@ export default function AcmeCert() {
   return (
     <div className="stack">
       <div className="alert warn">
-        证书与<strong>明文私钥</strong>保存在{" "}
-        <span className="mono">{overview?.rootDir ?? "（证书库目录）"}</span>
-        ，请限制该目录访问权限。Let&apos;s Encrypt 有频率限制（同一域名每周 50 张、完全重复的证书每周 5
-        张），调试流程请先勾选测试环境。
+        {t("证书与")}
+        <strong>{t("明文私钥")}</strong>
+        {t("保存在")}{" "}
+        <span className="mono">{overview?.rootDir ?? t("（证书库目录）")}</span>
+        {t("，请限制该目录访问权限。Let's Encrypt 有频率限制（同一域名每周 50 张、完全重复的证书每周 5 张），调试流程请先勾选测试环境。")}
       </div>
 
       {error && <div className="alert error">{error}</div>}
@@ -366,43 +368,43 @@ export default function AcmeCert() {
 
       <section className="card">
         <div className="card-head">
-          <span className="card-title">自动续期</span>
+          <span className="card-title">{t("自动续期")}</span>
           <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
             <span className="card-hint">
-              每 6 小时检查 · 到期前 {status?.leadDays ?? 30} 天自动重签 · 凭据存放：
+              {tf("每 6 小时检查 · 到期前 {0} 天自动重签 · 凭据存放：", status?.leadDays ?? 30)}
               {status?.vaultBackend ?? "—"}
             </span>
             <button className="btn" type="button" onClick={() => void checkNow()} disabled={running}>
-              立即检查
+{t("立即检查")}
             </button>
           </div>
         </div>
 
         <div className="result-grid" style={{ marginBottom: 10 }}>
           <div className="cell">
-            <div className="cell-k">上次检查</div>
+            <div className="cell-k">{t("上次检查")}</div>
             <div className="cell-v mono">{fmtTime(status?.lastCheck ?? null)}</div>
           </div>
           <div className="cell">
-            <div className="cell-k">下次检查</div>
+            <div className="cell-k">{t("下次检查")}</div>
             <div className="cell-v mono">{fmtTime(status?.nextCheck ?? null)}</div>
           </div>
           <div className="cell">
-            <div className="cell-k">待续期</div>
-            <div className="cell-v">{status?.due.length ?? 0} 张</div>
+            <div className="cell-k">{t("待续期")}</div>
+            <div className="cell-v">{tf("{0} 张", status?.due.length ?? 0)}</div>
           </div>
         </div>
 
         {(status?.due.length ?? 0) > 0 && (
           <div className="alert warn" style={{ marginBottom: 10 }}>
-            {status?.due.map((d) => `${d.domain}（剩余 ${d.daysRemaining} 天）`).join("、")}{" "}
-            已进入续期窗口，等待后台执行。
+            {status?.due.map((d) => tf("{0}（剩余 {1} 天）", d.domain, d.daysRemaining)).join(t("、"))}{" "}
+{t("已进入续期窗口，等待后台执行。")}
           </div>
         )}
 
         <p className="card-hint">
-          自动续期依赖本程序运行：窗口关闭后不会续期，下次启动会立即补一次检查。
-          失败后 12 小时内不重试，避免打满 CA 频率额度。
+{t("自动续期依赖本程序运行：窗口关闭后不会续期，下次启动会立即补一次检查。")}
+{t("失败后 12 小时内不重试，避免打满 CA 频率额度。")}
         </p>
 
         {renewLogs.length > 0 && (
@@ -412,11 +414,11 @@ export default function AcmeCert() {
                 key={`${i}-${l.stage}`}
                 className="mono"
                 style={{
-                  fontSize: 11,
-                  color: l.stage === "error" ? "var(--danger, #e06666)" : undefined,
+                  fontSize: 12,
+                  color: l.stage === "error" ? "var(--danger)" : undefined,
                 }}
               >
-                [{STAGE_LABEL[l.stage] ?? l.stage}] {l.message}
+                [{t(STAGE_LABEL[l.stage] ?? l.stage)}] {l.message}
               </div>
             ))}
           </div>
@@ -425,13 +427,13 @@ export default function AcmeCert() {
 
       <section className="card">
         <div className="card-head">
-          <span className="card-title">申请 ACME 证书</span>
-          <span className="card-hint">DNS-01 验证，无需公网 80/443 端口</span>
+          <span className="card-title">{t("申请 ACME 证书")}</span>
+          <span className="card-hint">{t("DNS-01 验证，无需公网 80/443 端口")}</span>
         </div>
 
         <div className="form-row">
           <div className="field" style={{ flex: "2 1 360px" }}>
-            <label htmlFor="acme-domains">域名（主域名在前，逗号或换行分隔，支持泛域名）</label>
+            <label htmlFor="acme-domains">{t("域名（主域名在前，逗号或换行分隔，支持泛域名）")}</label>
             <input
               id="acme-domains"
               className="input mono"
@@ -442,7 +444,7 @@ export default function AcmeCert() {
             />
           </div>
           <div className="field" style={{ width: 180 }}>
-            <label htmlFor="acme-provider">DNS 服务商</label>
+            <label htmlFor="acme-provider">{t("DNS 服务商")}</label>
             <select
               id="acme-provider"
               className="select"
@@ -452,7 +454,7 @@ export default function AcmeCert() {
             >
               {(Object.keys(PROVIDER_LABEL) as DnsProviderKind[]).map((k) => (
                 <option key={k} value={k}>
-                  {PROVIDER_LABEL[k]}
+                  {t(PROVIDER_LABEL[k])}
                 </option>
               ))}
             </select>
@@ -480,7 +482,7 @@ export default function AcmeCert() {
               type="password"
               value={sk}
               onChange={(e) => setSk(e.target.value)}
-              placeholder="仅用于写入 DNS 记录，勾选自动续期时会保存"
+              placeholder={t("仅用于写入 DNS 记录，勾选自动续期时会保存")}
               autoComplete="off"
               disabled={running}
             />
@@ -489,7 +491,7 @@ export default function AcmeCert() {
 
         <div className="form-row" style={{ marginTop: 12, alignItems: "flex-end" }}>
           <div className="field" style={{ width: 170 }}>
-            <label htmlFor="acme-wait">DNS 等待（秒）</label>
+            <label htmlFor="acme-wait">{t("DNS 等待（秒）")}</label>
             <input
               id="acme-wait"
               className="input mono"
@@ -505,7 +507,7 @@ export default function AcmeCert() {
               onChange={(e) => setStaging(e.target.checked)}
               disabled={running}
             />
-            使用测试环境（证书不受信任）
+{t("使用测试环境（证书不受信任）")}
           </label>
           <label className="check" style={{ marginBottom: 8, marginLeft: 16 }}>
             <input
@@ -514,29 +516,30 @@ export default function AcmeCert() {
               onChange={(e) => setAutoRenew(e.target.checked)}
               disabled={running}
             />
-            启用自动续期
+{t("启用自动续期")}
           </label>
           <div style={{ flex: 1 }} />
           <button className="btn primary" type="button" onClick={() => void issue()} disabled={running}>
-            {running ? "签发中…" : "申请证书"}
+            {running ? t("签发中…") : t("申请证书")}
           </button>
         </div>
 
         <p className="card-hint" style={{ marginTop: 10 }}>
-          AccessKey 仅用于写入 <span className="mono">_acme-challenge</span> TXT 记录；
-          勾选自动续期后会保存到{status?.vaultBackend ?? "系统凭据管理器"}，供到期前自动重签使用。
+          {t("AccessKey 仅用于写入")}{" "}
+          <span className="mono">_acme-challenge</span> TXT {t("记录；")}
+          {tf("勾选自动续期后会保存到{0}，供到期前自动重签使用。", t(status?.vaultBackend ?? "系统凭据管理器"))}
         </p>
 
         {(running || logs.length > 0) && (
           <div style={{ marginTop: 12 }}>
             <div className="progress-line">
               {running && <span className="spin" />}
-              <span>{latest ? latest.message : "准备中…"}</span>
+              <span>{latest ? latest.message : t("准备中…")}</span>
             </div>
             <div className="pre" style={{ maxHeight: 160, overflow: "auto", marginTop: 8 }}>
               {logs.map((l, i) => (
-                <div key={`${i}-${l.stage}`} className="mono muted-cell" style={{ fontSize: 11 }}>
-                  [{STAGE_LABEL[l.stage] ?? l.stage}] {l.message}
+                <div key={`${i}-${l.stage}`} className="mono muted-cell" style={{ fontSize: 12 }}>
+                  [{t(STAGE_LABEL[l.stage] ?? l.stage)}] {l.message}
                 </div>
               ))}
             </div>
@@ -546,21 +549,21 @@ export default function AcmeCert() {
 
       <section className="card">
         <div className="card-head">
-          <span className="card-title">已签发证书</span>
-          <span className="card-hint">共 {certs.length} 张 · 到期前 30 天自动续期</span>
+          <span className="card-title">{t("已签发证书")}</span>
+          <span className="card-hint">{tf("共 {0} 张 · 到期前 30 天自动续期", certs.length)}</span>
         </div>
 
         {certs.length === 0 ? (
-          <div className="empty">还没有证书。填好域名与 AccessKey 后点「申请证书」。</div>
+          <div className="empty">{t("还没有证书。填好域名与 AccessKey 后点「申请证书」。")}</div>
         ) : (
           <div style={{ overflowX: "auto" }}>
             <table className="table">
               <thead>
                 <tr>
-                  <th>域名</th>
-                  <th>到期</th>
-                  <th>自动续期</th>
-                  <th>操作</th>
+                  <th>{t("域名")}</th>
+                  <th>{t("到期")}</th>
+                  <th>{t("自动续期")}</th>
+                  <th>{t("操作")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -575,15 +578,15 @@ export default function AcmeCert() {
                         {c.primaryDomain}
                         {c.staging && (
                           <span className="tag warn" style={{ marginLeft: 6 }}>
-                            测试
+{t("测试")}
                           </span>
                         )}
                       </div>
                       <div
                         className="mono muted-cell"
-                        title={c.domains.join("、")}
+                        title={c.domains.join(t("、"))}
                         style={{
-                          fontSize: 11,
+                          fontSize: 12,
                           marginTop: 2,
                           maxWidth: 240,
                           overflow: "hidden",
@@ -592,13 +595,13 @@ export default function AcmeCert() {
                         }}
                       >
                         {c.domains.length > 1
-                          ? `+${c.domains.length - 1} 个：${c.domains.slice(1).join("、")}`
-                          : "（仅主域名）"}
+                          ? tf("+{0} 个：{1}", c.domains.length - 1, c.domains.slice(1).join(t("、")))
+                          : t("（仅主域名）")}
                       </div>
                     </td>
                     <td>
                       <span className={`tag ${daysTone(c.daysRemaining)}`}>
-                        {fmtDate(c.notAfter)}（{c.daysRemaining} 天）
+                        {fmtDate(c.notAfter)}{tf("（{0} 天）", c.daysRemaining)}
                       </span>
                     </td>
                     <td onClick={(e) => e.stopPropagation()} style={{ maxWidth: 200 }}>
@@ -610,11 +613,11 @@ export default function AcmeCert() {
                           void (c.autoRenew ? disableAuto(c.id) : beginEnableAuto(c.id))
                         }
                       >
-                        {c.autoRenew ? "已开启（关闭）" : "开启"}
+                        {c.autoRenew ? t("已开启（关闭）") : t("开启")}
                       </button>
                       {c.renewCount > 0 && (
                         <div className="card-hint" style={{ marginTop: 4 }}>
-                          已续期 {c.renewCount} 次
+                          {tf("已续期 {0} 次", c.renewCount)}
                           {c.renewedAt ? ` · ${fmtDate(c.renewedAt)}` : ""}
                         </div>
                       )}
@@ -628,10 +631,10 @@ export default function AcmeCert() {
                             overflow: "hidden",
                             textOverflow: "ellipsis",
                             whiteSpace: "nowrap",
-                            color: "var(--danger, #e06666)",
+                            color: "var(--danger)",
                           }}
                         >
-                          上次失败：{c.lastError}
+                          {t("上次失败：")}{c.lastError}
                         </div>
                       )}
                     </td>
@@ -641,10 +644,10 @@ export default function AcmeCert() {
                           className="btn"
                           type="button"
                           disabled={running || !c.autoRenew}
-                          title={c.autoRenew ? "立即续期" : "请先开启自动续期以保存凭据"}
+                          title={c.autoRenew ? t("立即续期") : t("请先开启自动续期以保存凭据")}
                           onClick={() => void renewNow(c.id)}
                         >
-                          续期
+{t("续期")}
                         </button>
                         <button
                           className="btn"
@@ -657,10 +660,10 @@ export default function AcmeCert() {
                           PFX
                         </button>
                         <button className="btn" type="button" onClick={() => void openDir(c.id)}>
-                          目录
+{t("目录")}
                         </button>
                         <button className="btn" type="button" onClick={() => void remove(c.id)}>
-                          删除
+{t("删除")}
                         </button>
                       </div>
                     </td>
@@ -674,7 +677,7 @@ export default function AcmeCert() {
         {autoFor && (
           <div className="form-row" style={{ marginTop: 12, alignItems: "flex-end" }}>
             <div className="field" style={{ flex: "1 1 220px" }}>
-              <label htmlFor="auto-ak">AccessKey ID（该证书的 DNS 服务商）</label>
+              <label htmlFor="auto-ak">{t("AccessKey ID（该证书的 DNS 服务商）")}</label>
               <input
                 id="auto-ak"
                 className="input mono"
@@ -700,10 +703,10 @@ export default function AcmeCert() {
                 type="button"
                 onClick={() => void confirmEnableAuto(autoFor)}
               >
-                保存并开启
+{t("保存并开启")}
               </button>
               <button className="btn" type="button" onClick={() => setAutoFor("")}>
-                取消
+{t("取消")}
               </button>
             </div>
           </div>
@@ -712,7 +715,7 @@ export default function AcmeCert() {
         {pfxFor && (
           <div className="form-row" style={{ marginTop: 12, alignItems: "flex-end" }}>
             <div className="field" style={{ flex: "1 1 240px" }}>
-              <label htmlFor="acme-pfx-pass">PFX 口令（至少 4 位）</label>
+              <label htmlFor="acme-pfx-pass">{t("PFX 口令（至少 4 位）")}</label>
               <input
                 id="acme-pfx-pass"
                 className="input"
@@ -723,16 +726,16 @@ export default function AcmeCert() {
               />
             </div>
             <button className="btn" type="button" onClick={() => void exportPfx(pfxFor)}>
-              导出 PKCS#12
+{t("导出 PKCS#12")}
             </button>
             <p className="card-hint" style={{ marginBottom: 8 }}>
-              用于 Windows / IIS 导入；OpenSSL 3 读取需启用 legacy provider。
+{t("用于 Windows / IIS 导入；OpenSSL 3 读取需启用 legacy provider。")}
             </p>
           </div>
         )}
         {pfxPath && (
           <p className="card-hint mono" style={{ marginTop: 6 }}>
-            已导出：{pfxPath}
+            {t("已导出：")}{pfxPath}
           </p>
         )}
       </section>
@@ -740,33 +743,34 @@ export default function AcmeCert() {
       {detail && (
         <section className="card">
           <div className="card-head">
-            <span className="card-title">证书内容</span>
+            <span className="card-title">{t("证书内容")}</span>
             <div style={{ display: "flex", gap: 6 }}>
               <button
                 className="btn"
                 type="button"
-                onClick={() => void copy(detail.chainPem, "完整链")}
+                onClick={() => void copy(detail.chainPem, t("完整链"))}
               >
-                复制完整链
+{t("复制完整链")}
               </button>
-              <button className="btn" type="button" onClick={() => void copy(detail.certPem, "证书")}>
-                复制证书
+              <button className="btn" type="button" onClick={() => void copy(detail.certPem, t("证书"))}>
+{t("复制证书")}
               </button>
-              <button className="btn" type="button" onClick={() => void copy(detail.keyPem, "私钥")}>
-                复制私钥
+              <button className="btn" type="button" onClick={() => void copy(detail.keyPem, t("私钥"))}>
+{t("复制私钥")}
               </button>
               <button className="btn" type="button" onClick={() => void openDir(detailId)}>
-                打开目录
+{t("打开目录")}
               </button>
             </div>
           </div>
 
           <p className="card-hint" style={{ marginBottom: 8 }}>
-            完整链 = 站点证书 + 中间证书，Nginx 的 <span className="mono">ssl_certificate</span>{" "}
-            直接用它；私钥为 PKCS#8 格式。
+            {t("完整链 = 站点证书 + 中间证书，Nginx 的")}{" "}
+            <span className="mono">ssl_certificate</span>{" "}
+{t("直接用它；私钥为 PKCS#8 格式。")}
           </p>
           <div className="pre" style={{ maxHeight: 260, overflow: "auto" }}>
-            <pre className="mono" style={{ margin: 0, fontSize: 11 }}>
+            <pre className="mono" style={{ margin: 0, fontSize: 12 }}>
               {detail.chainPem}
             </pre>
           </div>

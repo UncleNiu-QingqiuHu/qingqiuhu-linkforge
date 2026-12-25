@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { localNetwork, onTraceProgress, probeMtu, traceRoute } from "../lib/api";
 import type { MtuProbe, MtuReport, TraceHop, TraceReport } from "../lib/types";
 
+import { t, tf } from "../lib/i18n";
 const TARGET_KEY = "qqhu.trace.target";
 const MTU_KEY = "qqhu.mtu.target";
 
@@ -69,13 +70,13 @@ export default function RouteTrace() {
     };
   }, []);
 
-  async function runTrace(t?: string) {
-    const host = (t ?? target).trim();
+  async function runTrace(hostArg?: string) {
+    const host = (hostArg ?? target).trim();
     if (!host) {
-      setTraceError("请填写目标域名或 IP。");
+      setTraceError(t("请填写目标域名或 IP。"));
       return;
     }
-    if (t) setTarget(t);
+    if (hostArg) setTarget(hostArg);
     localStorage.setItem(TARGET_KEY, host);
 
     setTraceError("");
@@ -92,13 +93,13 @@ export default function RouteTrace() {
     }
   }
 
-  async function runMtu(t?: string) {
-    const host = (t ?? mtuTarget).trim();
+  async function runMtu(hostArg?: string) {
+    const host = (hostArg ?? mtuTarget).trim();
     if (!host) {
-      setMtuError("请填写目标域名或 IP。");
+      setMtuError(t("请填写目标域名或 IP。"));
       return;
     }
-    if (t) setMtuTarget(t);
+    if (hostArg) setMtuTarget(hostArg);
     localStorage.setItem(MTU_KEY, host);
 
     setMtuError("");
@@ -120,26 +121,26 @@ export default function RouteTrace() {
     <div className="stack">
       <section className="card">
         <div className="card-head">
-          <span className="card-title">路径追踪</span>
+          <span className="card-title">{t("路径追踪")}</span>
           <span className="card-hint">
-            逐跳递增 TTL 发送 ICMP，定位在哪一跳开始不通
+{t("逐跳递增 TTL 发送 ICMP，定位在哪一跳开始不通")}
           </span>
         </div>
 
         <div className="form-row">
           <div className="field" style={{ flex: "1 1 240px" }}>
-            <label htmlFor="trace-target">目标</label>
+            <label htmlFor="trace-target">{t("目标")}</label>
             <input
               id="trace-target"
               className="input mono"
               value={target}
               onChange={(e) => setTarget(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && !tracing && void runTrace()}
-              placeholder="www.example.com 或 114.114.114.114"
+              placeholder={t("www.example.com 或 114.114.114.114")}
             />
           </div>
           <div className="field" style={{ width: 110 }}>
-            <label htmlFor="trace-hops">最大跳数</label>
+            <label htmlFor="trace-hops">{t("最大跳数")}</label>
             <input
               id="trace-hops"
               className="input mono"
@@ -148,7 +149,7 @@ export default function RouteTrace() {
             />
           </div>
           <div className="field" style={{ width: 120 }}>
-            <label htmlFor="trace-timeout">超时 (ms)</label>
+            <label htmlFor="trace-timeout">{t("超时 (ms)")}</label>
             <input
               id="trace-timeout"
               className="input mono"
@@ -157,7 +158,7 @@ export default function RouteTrace() {
             />
           </div>
           <button className="btn primary" onClick={() => void runTrace()} disabled={tracing} type="button">
-            {tracing ? "追踪中…" : "开始追踪"}
+            {tracing ? t("追踪中…") : t("开始追踪")}
           </button>
         </div>
 
@@ -172,27 +173,27 @@ export default function RouteTrace() {
             {tracing && (
               <div className="scan-progress" style={{ marginTop: 12 }}>
                 <div className="scan-progress-line">
-                  <span>已探测 {hops.length} 跳</span>
+                  <span>{tf("已探测 {0} 跳", hops.length)}</span>
                 </div>
               </div>
             )}
 
             {trace && (
               <div className="result-grid compact" style={{ marginTop: 12 }}>
-                <Cell k="目标" v={trace.resolvedIp} />
-                <Cell k="状态" v={trace.completed ? "已到达目标" : "未到达"} em={!trace.completed} />
-                <Cell k="有效跳数" v={String(trace.hops.filter((h) => h.addr).length)} />
-                <Cell k="耗时" v={`${(trace.durationMs / 1000).toFixed(1)} s`} />
+                <Cell k={t("目标")} v={trace.resolvedIp} />
+                <Cell k={t("状态")} v={trace.completed ? t("已到达目标") : t("未到达")} em={!trace.completed} />
+                <Cell k={t("有效跳数")} v={String(trace.hops.filter((h) => h.addr).length)} />
+                <Cell k={t("耗时")} v={`${(trace.durationMs / 1000).toFixed(1)} s`} />
               </div>
             )}
 
             <table className="table" style={{ marginTop: 12 }}>
               <thead>
                 <tr>
-                  <th style={{ width: 60 }}>跳</th>
-                  <th>地址</th>
+                  <th style={{ width: 60 }}>{t("跳")}</th>
+                  <th>{t("地址")}</th>
                   <th style={{ width: 110 }}>RTT</th>
-                  <th style={{ width: 200 }}>备注</th>
+                  <th style={{ width: 200 }}>{t("备注")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -203,12 +204,12 @@ export default function RouteTrace() {
                       {h.addr ? (
                         <span className={h.reached ? "cell-v em" : ""}>{h.addr}</span>
                       ) : (
-                        <span className="muted-cell">* 无响应</span>
+                        <span className="muted-cell">{t("* 无响应")}</span>
                       )}
                     </td>
                     <td className="mono">{fmtRtt(h.rttMs)}</td>
                     <td className="muted-cell">
-                      {h.reached ? "目标" : (h.note ?? "")}
+                      {h.reached ? t("目标") : (h.note ?? "")}
                     </td>
                   </tr>
                 ))}
@@ -227,33 +228,33 @@ export default function RouteTrace() {
 
         {reachedHop?.rttMs != null && trace?.completed && (
           <div className="alert info" style={{ marginTop: 12 }}>
-            已在第 {reachedHop.ttl} 跳到达目标，往返 {fmtRtt(reachedHop.rttMs)}。
+            {tf("已在第 {0} 跳到达目标，往返 {1}。", reachedHop.ttl, fmtRtt(reachedHop.rttMs))}
           </div>
         )}
       </section>
 
       <section className="card">
         <div className="card-head">
-          <span className="card-title">路径 MTU 探测</span>
+          <span className="card-title">{t("路径 MTU 探测")}</span>
           <span className="card-hint">
-            带 DF 标志二分探测，排查「网页能开但大文件卡住」一类的分片问题
+{t("带 DF 标志二分探测，排查「网页能开但大文件卡住」一类的分片问题")}
           </span>
         </div>
 
         <div className="form-row">
           <div className="field" style={{ flex: "1 1 260px" }}>
-            <label htmlFor="mtu-target">目标</label>
+            <label htmlFor="mtu-target">{t("目标")}</label>
             <input
               id="mtu-target"
               className="input mono"
               value={mtuTarget}
               onChange={(e) => setMtuTarget(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && !mtuBusy && void runMtu()}
-              placeholder="通常填网关或目标服务器地址"
+              placeholder={t("通常填网关或目标服务器地址")}
             />
           </div>
           <button className="btn primary" onClick={() => void runMtu()} disabled={mtuBusy} type="button">
-            {mtuBusy ? "探测中…" : "探测 MTU"}
+            {mtuBusy ? t("探测中…") : t("探测 MTU")}
           </button>
           {/* 用路径追踪页面的目标一键带入，少打一次字 */}
           <button
@@ -265,7 +266,7 @@ export default function RouteTrace() {
               void runMtu(target.trim());
             }}
           >
-            用上方目标
+{t("用上方目标")}
           </button>
         </div>
 
@@ -278,7 +279,7 @@ export default function RouteTrace() {
         {mtu && (
           <>
             <div className={`alert ${mtu.pathMtu === 1500 ? "ok" : mtu.pathMtu < 1500 ? "warn" : "info"}`} style={{ marginTop: 14 }}>
-              <strong>路径 MTU：{mtu.pathMtu} 字节</strong>
+              <strong>{tf("路径 MTU：{0} 字节", mtu.pathMtu)}</strong>
               <span style={{ marginLeft: 8 }}>{mtu.summary}</span>
             </div>
 
@@ -294,10 +295,10 @@ export default function RouteTrace() {
               <thead>
                 <tr>
                   <th style={{ width: 90 }}>MTU</th>
-                  <th style={{ width: 90 }}>载荷</th>
-                  <th style={{ width: 160 }}>结果</th>
+                  <th style={{ width: 90 }}>{t("载荷")}</th>
+                  <th style={{ width: 160 }}>{t("结果")}</th>
                   <th style={{ width: 100 }}>RTT</th>
-                  <th>下一跳 MTU</th>
+                  <th>{t("下一跳 MTU")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -320,7 +321,7 @@ function MtuRow({ probe }: { probe: MtuProbe }) {
       <td className="mono">{probe.mtu}</td>
       <td className="mono muted-cell">{probe.mtu - 28}</td>
       <td>
-        <span className={`tag ${tone}`}>{MTU_OUTCOME_LABEL[probe.outcome] ?? probe.outcome}</span>
+        <span className={`tag ${tone}`}>{t(MTU_OUTCOME_LABEL[probe.outcome] ?? probe.outcome)}</span>
       </td>
       <td className="mono">{fmtRtt(probe.rttMs)}</td>
       <td className="mono muted-cell">{probe.nextHopMtu ?? "—"}</td>

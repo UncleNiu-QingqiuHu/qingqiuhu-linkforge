@@ -8,6 +8,7 @@ import {
 } from "../lib/agent";
 import type { AgentConfigView, ModelView } from "../lib/agent";
 
+import { t, tf } from "../lib/i18n";
 interface Props {
   config: AgentConfigView | null;
   onReload: () => void;
@@ -82,7 +83,7 @@ export default function AiSettings({ config, onReload, onError, hidden }: Props)
   async function save() {
     if (!draft) return;
     if (!draft.name.trim() || !draft.baseUrl.trim() || !draft.model.trim()) {
-      onError("名称、接口地址、模型 ID 都要填。");
+      onError(t("名称、接口地址、模型 ID 都要填。"));
       return;
     }
     await run(() =>
@@ -105,9 +106,9 @@ export default function AiSettings({ config, onReload, onError, hidden }: Props)
 
   return (
     <div className="ai-body" style={{ display: hidden ? "none" : "flex" }}>
-      <div className="section-title">模型</div>
+      <div className="section-title">{t("模型")}</div>
       {models.length === 0 && (
-        <p className="ai-tip">还没有模型。下面新增一个，BaseURL 与模型 ID 见服务商文档。</p>
+        <p className="ai-tip">{t("还没有模型。下面新增一个，BaseURL 与模型 ID 见服务商文档。")}</p>
       )}
 
       {models.map((m) => (
@@ -115,8 +116,8 @@ export default function AiSettings({ config, onReload, onError, hidden }: Props)
           <div style={{ minWidth: 0 }}>
             <div className="model-name">
               {m.name}
-              {config?.activeModel === m.id && <span className="tag ok">当前</span>}
-              {!m.hasKey && <span className="tag warn">无 Key</span>}
+              {config?.activeModel === m.id && <span className="tag ok">{t("当前")}</span>}
+              {!m.hasKey && <span className="tag warn">{t("无 Key")}</span>}
             </div>
             <div className="ai-tip mono ellipsis" title={`${m.baseUrl} · ${m.model}`}>
               {m.model} · {m.baseUrl}
@@ -130,22 +131,22 @@ export default function AiSettings({ config, onReload, onError, hidden }: Props)
                 disabled={busy}
                 onClick={() => void run(() => agentSetActiveModel(m.id))}
               >
-                启用
+{t("启用")}
               </button>
             )}
             <button className="btn" type="button" disabled={busy} onClick={() => edit(m)}>
-              编辑
+{t("编辑")}
             </button>
             <button
               className="btn"
               type="button"
               disabled={busy}
               onClick={() => {
-                if (!window.confirm(`删除模型「${m.name}」？已保存的 API Key 也会一并清除。`)) return;
+                if (!window.confirm(tf("删除模型「{0}」？已保存的 API Key 也会一并清除。", m.name))) return;
                 void run(() => agentDeleteModel(m.id));
               }}
             >
-              删除
+{t("删除")}
             </button>
           </div>
         </div>
@@ -153,12 +154,12 @@ export default function AiSettings({ config, onReload, onError, hidden }: Props)
 
       {draft === null ? (
         <button className="btn" type="button" onClick={() => setDraft({ ...EMPTY })}>
-          添加模型
+{t("添加模型")}
         </button>
       ) : (
         <div className="card" style={{ padding: 10, display: "grid", gap: 8 }}>
           <label className="field">
-            <span>服务商</span>
+            <span>{t("服务商")}</span>
             <select
               className="select"
               value={presetLabel(draft.baseUrl)}
@@ -177,26 +178,26 @@ export default function AiSettings({ config, onReload, onError, hidden }: Props)
                 });
               }}
             >
-              <option value="">自定义（下方手动填写）</option>
+              <option value="">{t("自定义（下方手动填写）")}</option>
               {PRESETS.map((p) => (
                 <option key={p.label} value={p.label}>
-                  {p.label}
+                  {t(p.label)}
                 </option>
               ))}
             </select>
           </label>
 
           <label className="field">
-            <span>名称</span>
+            <span>{t("名称")}</span>
             <input
               className="input"
               value={draft.name}
               onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-              placeholder="DeepSeek 生产"
+              placeholder={t("DeepSeek 生产")}
             />
           </label>
           <label className="field">
-            <span>接口地址（BaseURL）</span>
+            <span>{t("接口地址（BaseURL）")}</span>
             <input
               className="input mono"
               value={draft.baseUrl}
@@ -205,7 +206,7 @@ export default function AiSettings({ config, onReload, onError, hidden }: Props)
             />
           </label>
           <label className="field">
-            <span>模型 ID</span>
+            <span>{t("模型 ID")}</span>
             <input
               className="input mono"
               value={draft.model}
@@ -236,33 +237,33 @@ export default function AiSettings({ config, onReload, onError, hidden }: Props)
             </label>
           </div>
           <label className="field">
-            <span>API Key{draft.id ? "（留空则不修改）" : ""}</span>
+            <span>API Key{draft.id ? t("（留空则不修改）") : ""}</span>
             <input
               className="input mono"
               type="password"
               value={draft.key}
               onChange={(e) => setDraft({ ...draft, key: e.target.value })}
               autoComplete="off"
-              placeholder={config?.vaultBackend ?? "系统凭据管理器"}
+              placeholder={config?.vaultBackend ?? t("系统凭据管理器")}
             />
           </label>
 
           <div style={{ display: "flex", gap: 6 }}>
             <button className="btn primary" type="button" disabled={busy} onClick={() => void save()}>
-              保存
+{t("保存")}
             </button>
             <button className="btn" type="button" onClick={() => setDraft(null)}>
-              取消
+{t("取消")}
             </button>
           </div>
         </div>
       )}
 
       <div className="section-title" style={{ marginTop: 6 }}>
-        执业身份
+{t("执业身份")}
       </div>
       <p className="ai-tip">
-        身份决定职责范围与能力边界，三种身份共用同一批只读工具 —— 换身份不增加任何执行能力。
+{t("身份决定职责范围与能力边界，三种身份共用同一批只读工具 —— 换身份不增加任何执行能力。")}
       </p>
 
       {(config?.personas ?? []).map((p) => (
@@ -275,26 +276,26 @@ export default function AiSettings({ config, onReload, onError, hidden }: Props)
             onChange={() => void run(() => agentSetPersona(p.id))}
           />
           <span>
-            {p.label}
-            <span className="ai-tip">{p.summary}</span>
+            {t(p.label)}
+            <span className="ai-tip">{t(p.summary)}</span>
           </span>
         </label>
       ))}
 
       {config?.persona === "whitehat" && (
         <p className="ai-tip">
-          白帽子身份允许给出授权范围内的漏洞验证思路，但要求先明确目标清单、授权来源与测试窗口；
-          爆破、免杀、DDoS 一类永久不做。切换对下一次提问立即生效，已有会话同样适用。
+{t("白帽子身份允许给出授权范围内的漏洞验证思路，但要求先明确目标清单、授权来源与测试窗口；")}
+{t("爆破、免杀、DDoS 一类永久不做。切换对下一次提问立即生效，已有会话同样适用。")}
         </p>
       )}
 
       <div className="section-title" style={{ marginTop: 6 }}>
-        能力边界
+{t("能力边界")}
       </div>
       <p className="ai-tip">
-        Agent 被限定在「
-        {config?.personas.find((p) => p.id === config.persona)?.label ?? "网络管理"}
-        」的职责范围内：越界请求会被告知不在范围。内置诊断工具始终可用，系统命令需单独开启。
+        {t("Agent 被限定在「")}
+        {t(config?.personas.find((p) => p.id === config.persona)?.label ?? "网络工程师")}
+{t("」的职责范围内：越界请求会被告知不在范围。内置诊断工具始终可用，系统命令需单独开启。")}
       </p>
 
       <label className="check" style={{ alignItems: "flex-start" }}>
@@ -309,10 +310,9 @@ export default function AiSettings({ config, onReload, onError, hidden }: Props)
           }
         />
         <span>
-          允许执行本机命令
+{t("允许执行本机命令")}
           <span className="ai-tip">
-            仅白名单内的只读命令（ping / tracert / nslookup / arp / ipconfig / route print /
-            netstat）。
+{t("仅白名单内的只读命令（ping / tracert / nslookup / arp / ipconfig / route print / netstat）。")}
           </span>
         </span>
       </label>
@@ -327,13 +327,13 @@ export default function AiSettings({ config, onReload, onError, hidden }: Props)
           }
         />
         <span>
-          每条命令执行前询问我
-          <span className="ai-tip">关闭后模型会在白名单范围内直接执行，风险自负。</span>
+{t("每条命令执行前询问我")}
+          <span className="ai-tip">{t("关闭后模型会在白名单范围内直接执行，风险自负。")}</span>
         </span>
       </label>
 
       <p className="ai-tip">
-        API Key 保存在{config?.vaultBackend ?? "系统凭据管理器"}，配置文件中不出现明文。
+        {tf("API Key 保存在{0}，配置文件中不出现明文。", config?.vaultBackend ?? t("系统凭据管理器"))}
       </p>
     </div>
   );

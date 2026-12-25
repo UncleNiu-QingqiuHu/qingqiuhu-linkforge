@@ -331,6 +331,7 @@ mod tests {
             common_name: "Test Root CA".into(),
             organization: Some("Test Org".into()),
             organizational_unit: None,
+            email: None,
             country: Some("CN".into()),
             state: None,
             locality: None,

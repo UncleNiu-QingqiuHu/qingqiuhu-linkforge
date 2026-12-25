@@ -5,6 +5,7 @@ import AiSkills from "./AiSkills";
 import { agentConfig, agentSetPersona } from "../lib/agent";
 import type { AgentConfigView } from "../lib/agent";
 
+import { t } from "../lib/i18n";
 type Tab = "chat" | "skills" | "settings";
 
 interface Props {
@@ -59,7 +60,7 @@ export default function AiPanel({ collapsed, onToggle, contextLabel }: Props) {
     return (
       <aside className="ai collapsed">
         <div className="ai-head">
-          <button className="icon-btn" onClick={onToggle} title="展开 AI Agent" type="button">
+          <button className="icon-btn" onClick={onToggle} title={t("展开 AI Agent")} type="button">
             <Chevron dir="left" />
           </button>
         </div>
@@ -67,7 +68,7 @@ export default function AiPanel({ collapsed, onToggle, contextLabel }: Props) {
           style={{
             writingMode: "vertical-rl",
             color: "var(--text-faint)",
-            fontSize: 11,
+            fontSize: 12,
             marginTop: 12,
           }}
         >
@@ -78,7 +79,11 @@ export default function AiPanel({ collapsed, onToggle, contextLabel }: Props) {
   }
 
   const active = config?.models.find((m) => m.id === config.activeModel);
-  const badgeText = active ? (active.hasKey ? active.name : `${active.name}（缺 Key）`) : "未配置";
+  const badgeText = active
+    ? active.hasKey
+      ? active.name
+      : `${active.name}${t("（缺 Key）")}`
+    : t("未配置");
   const persona = config?.personas.find((p) => p.id === config.persona);
 
   return (
@@ -89,28 +94,28 @@ export default function AiPanel({ collapsed, onToggle, contextLabel }: Props) {
           <span>AI Agent</span>
         </div>
         <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-          <span className="badge" title={persona?.summary}>
-            {persona?.label ?? "网络管理"}
+          <span className="badge" title={t(persona?.summary ?? "")}>
+            {t(persona?.label ?? "网络工程师")}
           </span>
           <span className={`badge ${active?.hasKey ? "" : "warn"}`} title={active?.model}>
             {badgeText}
           </span>
-          <button className="icon-btn" onClick={onToggle} title="收起" type="button">
+          <button className="icon-btn" onClick={onToggle} title={t("收起")} type="button">
             <Chevron dir="right" />
           </button>
         </div>
       </div>
 
       <div className="ai-tabs">
-        {TABS.map((t) => (
+        {TABS.map((item) => (
           <button
-            key={t.key}
+            key={item.key}
             type="button"
-            className={tab === t.key ? "active" : ""}
-            onClick={() => setTab(t.key)}
+            className={tab === item.key ? "active" : ""}
+            onClick={() => setTab(item.key)}
           >
-            {t.label}
-            {t.key === "skills" && config && config.skills.length > 0 && (
+            {t(item.label)}
+            {item.key === "skills" && config && config.skills.length > 0 && (
               <span className="ai-tab-count">{config.skills.length}</span>
             )}
           </button>
@@ -118,7 +123,7 @@ export default function AiPanel({ collapsed, onToggle, contextLabel }: Props) {
       </div>
 
       {error && (
-        <div className="alert error" style={{ margin: "0 12px 8px", fontSize: 11 }}>
+        <div className="alert error" style={{ margin: "0 12px 8px", fontSize: 12 }}>
           {error}
         </div>
       )}

@@ -174,7 +174,7 @@ pub fn render(session: &Session, ctx: &ReportContext, exported_at: DateTime<Utc>
 
     md.push_str("## 说明\n\n");
     md.push_str(&format!(
-        "- 本报告由「青丘湖网络工作台」AI Agent 会话导出，导出时间 {}。\n",
+        "- 本报告由「青丘湖 Linkforge」AI Agent 会话导出，导出时间 {}。\n",
         local(&exported_at)
     ));
     md.push_str("- 工具调用记录中的数值来自本机实测；未标注来源的分析属于模型推断，采纳前建议复核。\n");

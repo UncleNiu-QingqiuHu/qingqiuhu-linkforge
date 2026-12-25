@@ -9,6 +9,7 @@ import {
 import { rememberScanScope, resolveScanScope } from "../lib/scope";
 import type { ArpState, MacScanProgress, MacScanReport } from "../lib/types";
 
+import { t, tf } from "../lib/i18n";
 /** 表格一次性渲染上限，超出提示导出 CSV。 */
 const MAX_ROWS = 500;
 
@@ -82,7 +83,7 @@ export default function MacScan() {
     setRunning(true);
     try {
       if (probeEnabled && !probeInput.trim()) {
-        throw new Error("已启用主动探测，请填写探测范围。");
+        throw new Error(t("已启用主动探测，请填写探测范围。"));
       }
       if (probeEnabled) {
         rememberScanScope(PROBE_INPUT_KEY, probeInput);
@@ -124,7 +125,7 @@ export default function MacScan() {
       await revealItemInDir(path);
     } catch {
       await navigator.clipboard.writeText(path).catch(() => undefined);
-      setError("无法定位文件，路径已复制到剪贴板。");
+      setError(t("无法定位文件，路径已复制到剪贴板。"));
     }
   }
 
@@ -151,8 +152,8 @@ export default function MacScan() {
     <div className="stack">
       <section className="card">
         <div className="card-head">
-          <span className="card-title">扫描方式</span>
-          <span className="card-hint">本机 ARP 邻居表，无需管理员权限</span>
+          <span className="card-title">{t("扫描方式")}</span>
+          <span className="card-hint">{t("本机 ARP 邻居表，无需管理员权限")}</span>
         </div>
 
         <label className="check" style={{ marginBottom: 12 }}>
@@ -162,13 +163,13 @@ export default function MacScan() {
             onChange={(e) => setProbeEnabled(e.target.checked)}
             disabled={running}
           />
-          <span>主动探测后再读表（更完整：先探活触发 ARP 解析）</span>
+          <span>{t("主动探测后再读表（更完整：先探活触发 ARP 解析）")}</span>
         </label>
 
         <div className="form-row">
           {probeEnabled && (
             <div className="field" style={{ flex: "1 1 260px" }}>
-              <label htmlFor="mac-probe">探测范围</label>
+              <label htmlFor="mac-probe">{t("探测范围")}</label>
               <input
                 id="mac-probe"
                 className="input mono"
@@ -183,7 +184,7 @@ export default function MacScan() {
           {probeEnabled && (
             <>
               <div className="field" style={{ width: 130 }}>
-                <label htmlFor="mac-timeout">超时（ms）</label>
+                <label htmlFor="mac-timeout">{t("超时（ms）")}</label>
                 <input
                   id="mac-timeout"
                   className="input mono"
@@ -193,7 +194,7 @@ export default function MacScan() {
                 />
               </div>
               <div className="field" style={{ width: 110 }}>
-                <label htmlFor="mac-conc">并发数</label>
+                <label htmlFor="mac-conc">{t("并发数")}</label>
                 <input
                   id="mac-conc"
                   className="input mono"
@@ -206,11 +207,11 @@ export default function MacScan() {
           )}
           {running ? (
             <button className="btn" onClick={() => void stop()} type="button">
-              取消
+{t("取消")}
             </button>
           ) : (
             <button className="btn primary" onClick={() => void start()} type="button">
-              开始扫描
+{t("开始扫描")}
             </button>
           )}
         </div>
@@ -222,7 +223,7 @@ export default function MacScan() {
             </div>
             <div className="scan-progress-line">
               <span className="spin" />
-              <span>{progress?.message ?? "准备中…"}</span>
+              <span>{progress?.message ?? t("准备中…")}</span>
               {progress && progress.total > 0 && (
                 <>
                   <span className="scan-progress-sep" />
@@ -254,27 +255,28 @@ export default function MacScan() {
 
           <section className="card">
             <div className="card-head">
-              <span className="card-title">邻居表</span>
+              <span className="card-title">{t("邻居表")}</span>
               <span className="card-hint">
-                采集于 {report.collectedAt}
-                {report.probed > 0 && ` · 探测 ${report.probedAlive}/${report.probed} 在线`}
+                {tf("采集于 {0}", report.collectedAt)}
+                {report.probed > 0 &&
+                  tf(" · 探测 {0}/{1} 在线", report.probedAlive, report.probed)}
               </span>
             </div>
 
             <div className="result-grid compact">
-              <Cell k="条目数" v={String(report.entries.length)} />
+              <Cell k={t("条目数")} v={String(report.entries.length)} />
               <Cell
-                k="已知厂商"
+                k={t("已知厂商")}
                 v={`${report.entries.filter((e) => e.vendor).length} / ${report.entries.length}`}
               />
-              <Cell k="在线条目" v={report.probed > 0 ? String(onlineCount) : "—"} />
+              <Cell k={t("在线条目")} v={report.probed > 0 ? String(onlineCount) : "—"} />
             </div>
 
             {report.probed > 0 && onlineCount === 0 && report.entries.length > 0 && (
               <p className="compare-summary">
-                探测到 {report.probedAlive} 台在线，但没有一条对得上邻居表 ——
-                若探测范围不是本机所在网段，跨网段通信不经过 ARP，邻居表不会因此增加条目。
-                请把范围改成本机网段（如当前网卡地址所在的 /24）。
+                {tf("探测到 {0} 台在线，但没有一条对得上邻居表 ——", report.probedAlive)}
+{t("若探测范围不是本机所在网段，跨网段通信不经过 ARP，邻居表不会因此增加条目。")}
+{t("请把范围改成本机网段（如当前网卡地址所在的 /24）。")}
               </p>
             )}
 
@@ -285,23 +287,23 @@ export default function MacScan() {
                   checked={onlyOnline}
                   onChange={(e) => setOnlyOnline(e.target.checked)}
                   disabled={report.probed === 0}
-                  title={report.probed === 0 ? "需启用主动探测才能判断在线状态" : ""}
+                  title={report.probed === 0 ? t("需启用主动探测才能判断在线状态") : ""}
                 />
-                <span>仅显示在线</span>
+                <span>{t("仅显示在线")}</span>
               </label>
               <input
                 className="input"
                 style={{ width: 200 }}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="按 IP / MAC / 厂商过滤"
+                placeholder={t("按 IP / MAC / 厂商过滤")}
               />
               <span className="muted-cell">
-                {rows.length} / {report.entries.length} 条
+                {rows.length} / {report.entries.length} {t("条")}
               </span>
               <div style={{ marginLeft: "auto" }}>
                 <button className="btn" onClick={() => void exportCsv()} type="button">
-                  导出 CSV
+{t("导出 CSV")}
                 </button>
               </div>
             </div>
@@ -309,13 +311,13 @@ export default function MacScan() {
             {csvPath && (
               <div className="report-bar" style={{ marginTop: 10 }}>
                 <div style={{ minWidth: 0 }}>
-                  <div className="cell-k">CSV 已导出</div>
+                  <div className="cell-k">{t("CSV 已导出")}</div>
                   <div className="kv-v mono" style={{ marginTop: 4 }}>
                     {csvPath}
                   </div>
                 </div>
                 <button className="btn" onClick={() => void revealFile(csvPath)} type="button">
-                  打开所在目录
+{t("打开所在目录")}
                 </button>
               </div>
             )}
@@ -323,20 +325,20 @@ export default function MacScan() {
             {rows.length === 0 ? (
               <div className="empty" style={{ marginTop: 12 }}>
                 {report.entries.length === 0
-                  ? "邻居表为空，勾选「主动探测」先扫一遍网段可填充"
-                  : "没有匹配的记录"}
+                  ? t("邻居表为空，勾选「主动探测」先扫一遍网段可填充")
+                  : t("没有匹配的记录")}
               </div>
             ) : (
               <>
                 <table className="table" style={{ marginTop: 12 }}>
                   <thead>
                     <tr>
-                      <th>IP 地址</th>
-                      <th>MAC 地址</th>
-                      <th>厂商</th>
-                      <th>接口</th>
-                      <th>状态</th>
-                      <th>在线</th>
+                      <th>{t("IP 地址")}</th>
+                      <th>{t("MAC 地址")}</th>
+                      <th>{t("厂商")}</th>
+                      <th>{t("接口")}</th>
+                      <th>{t("状态")}</th>
+                      <th>{t("在线")}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -348,7 +350,7 @@ export default function MacScan() {
                         <td className="muted-cell">{e.interface || "—"}</td>
                         <td>
                           <span className={`tag ${STATE_TONE[e.state]}`}>
-                            {STATE_LABEL[e.state]}
+                            {t(STATE_LABEL[e.state])}
                           </span>
                         </td>
                         <td>
@@ -356,7 +358,7 @@ export default function MacScan() {
                             <span className="muted-cell">—</span>
                           ) : (
                             <span className={`tag ${e.alive ? "ok" : "bad"}`}>
-                              {e.alive ? "在线" : "离线"}
+                              {e.alive ? t("在线") : t("离线")}
                             </span>
                           )}
                         </td>
@@ -366,16 +368,18 @@ export default function MacScan() {
                 </table>
                 {rows.length > MAX_ROWS && (
                   <p className="compare-summary">
-                    共 {rows.length} 条，表格仅显示前 {MAX_ROWS} 条；完整结果请导出 CSV。
+                    {tf("共 {0} 条，表格仅显示前 {1} 条；完整结果请导出 CSV。", rows.length, MAX_ROWS)}
                   </p>
                 )}
               </>
             )}
 
             <p className="compare-summary">
-              厂商来自内置 OUI 库，未收录的前缀显示 6 位前缀原值。把 IEEE 的
-              <code> oui.csv </code>放到程序目录的 <code>config/oui.csv</code> 可补齐全量数据，
-              下次扫描即生效。
+{t("厂商来自内置 OUI 库，未收录的前缀显示 6 位前缀原值。把 IEEE 的")}
+              <code> oui.csv </code>
+              {t("放到程序目录的")}
+              <code>config/oui.csv</code> {t("可补齐全量数据，")}
+{t("下次扫描即生效。")}
             </p>
           </section>
         </>
@@ -387,7 +391,7 @@ export default function MacScan() {
 /** 厂商未知时给出 OUI 前缀便于自查；随机化地址单独标注。 */
 function vendorText(vendor: string, mac: string, randomized: boolean) {
   if (vendor) return vendor;
-  if (randomized) return <span className="muted-cell">本地随机地址</span>;
+  if (randomized) return <span className="muted-cell">{t("本地随机地址")}</span>;
   const oui = mac.split(":").slice(0, 3).join("").toUpperCase();
   return <span className="muted-cell mono">OUI {oui}</span>;
 }

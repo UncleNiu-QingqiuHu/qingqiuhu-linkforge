@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { cancelScan, exportIpScanCsv, onIpScanProgress, startIpScan } from "../lib/api";
-import { rememberScanScope, resolveScanScope } from "../lib/scope";
 import type { IpScanProgress, IpScanReport, ProbeMethod } from "../lib/types";
 
+import { t, tf } from "../lib/i18n";
 /** 表格一次性渲染的行数上限：/20 这种范围下全量渲染会把界面拖死，超出提示导出 CSV。 */
 const MAX_ROWS = 500;
 
-/** 上次使用的扫描范围，避免每次重填。 */
-const INPUT_KEY = "qqhu.ipscan.input";
+/** 默认扫描范围：固定为本机常见网段，可随时手动改写。 */
+const DEFAULT_SCOPE = "192.168.1.0/24";
 
 const METHOD_LABEL: Record<ProbeMethod, string> = {
   icmp: "ICMP",
@@ -17,8 +17,7 @@ const METHOD_LABEL: Record<ProbeMethod, string> = {
 };
 
 export default function IpScan() {
-  // 初值留空，挂载后按「本地记忆 → 本机网卡」补齐，避免写死 192.168.1.0/24
-  const [input, setInput] = useState("");
+  const [input, setInput] = useState(DEFAULT_SCOPE);
   const [count, setCount] = useState(1);
   const [timeoutMs, setTimeoutMs] = useState(800);
   const [concurrency, setConcurrency] = useState(64);
@@ -47,16 +46,6 @@ export default function IpScan() {
     };
   }, []);
 
-  useEffect(() => {
-    let cancelled = false;
-    void resolveScanScope(INPUT_KEY).then((v) => {
-      if (!cancelled) setInput((cur) => cur || v);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
   function parseTcpPorts(): number[] {
     return tcpText
       .split(/[,，\s]+/)
@@ -65,7 +54,7 @@ export default function IpScan() {
       .map((s) => {
         const n = Number(s);
         if (!Number.isInteger(n) || n < 1 || n > 65535) {
-          throw new Error(`兜底端口无效：${s}`);
+          throw new Error(tf("兜底端口无效：{0}", s));
         }
         return n;
       });
@@ -78,8 +67,7 @@ export default function IpScan() {
     setProgress(null);
     setRunning(true);
     try {
-      if (!input.trim()) throw new Error("请填写扫描范围。");
-      rememberScanScope(INPUT_KEY, input);
+      if (!input.trim()) throw new Error(t("请填写扫描范围。"));
       const r = await startIpScan({
         input: input.trim(),
         count,
@@ -119,7 +107,7 @@ export default function IpScan() {
       await revealItemInDir(path);
     } catch {
       await navigator.clipboard.writeText(path).catch(() => undefined);
-      setError("无法定位文件，路径已复制到剪贴板。");
+      setError(t("无法定位文件，路径已复制到剪贴板。"));
     }
   }
 
@@ -140,37 +128,37 @@ export default function IpScan() {
     <div className="stack">
       <section className="card">
         <div className="card-head">
-          <span className="card-title">扫描范围</span>
-          <span className="card-hint">原生 ICMP 并发探测，不依赖 ping 命令与外部程序</span>
+          <span className="card-title">{t("扫描范围")}</span>
+          <span className="card-hint">{t("原生 ICMP 并发探测，不依赖 ping 命令与外部程序")}</span>
         </div>
 
         <div className="form-row">
           <div className="field" style={{ flex: "1 1 280px" }}>
-            <label htmlFor="scan-input">网段 / 区间 / 单个 IP</label>
+            <label htmlFor="scan-input">{t("网段 / 区间 / 单个 IP")}</label>
             <input
               id="scan-input"
               className="input mono"
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && !running && void start()}
-              placeholder="192.168.1.0/24 或 192.168.1.10-50"
+              placeholder={t("192.168.1.0/24 或 192.168.1.10-50")}
               disabled={running}
             />
           </div>
           {running ? (
             <button className="btn" onClick={() => void stop()} type="button">
-              取消扫描
+{t("取消扫描")}
             </button>
           ) : (
             <button className="btn primary" onClick={() => void start()} type="button">
-              开始扫描
+{t("开始扫描")}
             </button>
           )}
         </div>
 
         <div className="form-row" style={{ marginTop: 12 }}>
           <div className="field" style={{ width: 120 }}>
-            <label htmlFor="scan-count">每 IP 发包</label>
+            <label htmlFor="scan-count">{t("每 IP 发包")}</label>
             <input
               id="scan-count"
               className="input mono"
@@ -180,7 +168,7 @@ export default function IpScan() {
             />
           </div>
           <div className="field" style={{ width: 130 }}>
-            <label htmlFor="scan-timeout">超时（ms）</label>
+            <label htmlFor="scan-timeout">{t("超时（ms）")}</label>
             <input
               id="scan-timeout"
               className="input mono"
@@ -190,7 +178,7 @@ export default function IpScan() {
             />
           </div>
           <div className="field" style={{ width: 110 }}>
-            <label htmlFor="scan-conc">并发数</label>
+            <label htmlFor="scan-conc">{t("并发数")}</label>
             <input
               id="scan-conc"
               className="input mono"
@@ -200,13 +188,13 @@ export default function IpScan() {
             />
           </div>
           <div className="field" style={{ flex: "1 1 200px" }}>
-            <label htmlFor="scan-tcp">TCP 兜底端口</label>
+            <label htmlFor="scan-tcp">{t("TCP 兜底端口")}</label>
             <input
               id="scan-tcp"
               className="input mono"
               value={tcpText}
               onChange={(e) => setTcpText(e.target.value)}
-              placeholder="445, 3389（可选）"
+              placeholder={t("445, 3389（可选）")}
               disabled={running}
             />
           </div>
@@ -220,11 +208,11 @@ export default function IpScan() {
             <div className="scan-progress-line">
               <span className="spin" />
               <span className="mono">
-                {progress ? `${progress.done} / ${progress.total}` : "准备中…"}
+                {progress ? `${progress.done} / ${progress.total}` : t("准备中…")}
               </span>
               <span className="scan-progress-sep" />
               <span>
-                存活 <b>{progress?.alive ?? 0}</b>
+                {t("存活")} <b>{progress?.alive ?? 0}</b>
               </span>
               {progress?.current && <span className="muted-cell">{progress.current}</span>}
             </div>
@@ -250,27 +238,27 @@ export default function IpScan() {
 
           <section className="card">
             <div className="card-head">
-              <span className="card-title">扫描结果</span>
+              <span className="card-title">{t("扫描结果")}</span>
               <span className="card-hint">
                 {report.scopeDesc} ·{(report.durationMs / 1000).toFixed(1)} s
-                {report.cancelled ? " · 已取消" : ""}
+                {report.cancelled ? t(" · 已取消") : ""}
               </span>
             </div>
 
             <div className="result-grid compact">
-              <Cell k="地址总数" v={String(report.total)} />
-              <Cell k="存活主机" v={String(report.aliveCount)} />
+              <Cell k={t("地址总数")} v={String(report.total)} />
+              <Cell k={t("存活主机")} v={String(report.aliveCount)} />
               <Cell
-                k="存活率"
+                k={t("存活率")}
                 v={report.total ? `${((report.aliveCount / report.total) * 100).toFixed(0)}%` : "—"}
               />
-              <Cell k="耗时" v={`${(report.durationMs / 1000).toFixed(1)} s`} />
+              <Cell k={t("耗时")} v={`${(report.durationMs / 1000).toFixed(1)} s`} />
             </div>
 
             {report.aliveCount === 0 && !report.cancelled && (
               <div className="alert warn" style={{ marginTop: 12 }}>
-                全部地址无响应。若目标确实在线，通常是网络禁用了 ICMP：
-                在「TCP 兜底端口」里填一个该主机会开放的端口（如 445、3389、80）后重新扫描。
+{t("全部地址无响应。若目标确实在线，通常是网络禁用了 ICMP：")}
+{t("在「TCP 兜底端口」里填一个该主机会开放的端口（如 445、3389、80）后重新扫描。")}
               </div>
             )}
 
@@ -281,21 +269,21 @@ export default function IpScan() {
                   checked={onlyAlive}
                   onChange={(e) => setOnlyAlive(e.target.checked)}
                 />
-                <span>仅显示存活</span>
+                <span>{t("仅显示存活")}</span>
               </label>
               <input
                 className="input mono"
                 style={{ width: 180 }}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="按 IP 过滤"
+                placeholder={t("按 IP 过滤")}
               />
               <span className="muted-cell">
-                {rows.length} / {report.hosts.length} 条
+                {rows.length} / {report.hosts.length} {t("条")}
               </span>
               <div style={{ marginLeft: "auto", display: "flex", gap: 8 }}>
                 <button className="btn" onClick={() => void exportCsv()} type="button">
-                  导出 CSV
+{t("导出 CSV")}
                 </button>
               </div>
             </div>
@@ -303,32 +291,32 @@ export default function IpScan() {
             {csvPath && (
               <div className="report-bar" style={{ marginTop: 10 }}>
                 <div style={{ minWidth: 0 }}>
-                  <div className="cell-k">CSV 已导出</div>
+                  <div className="cell-k">{t("CSV 已导出")}</div>
                   <div className="kv-v mono" style={{ marginTop: 4 }}>
                     {csvPath}
                   </div>
                 </div>
                 <button className="btn" onClick={() => void revealFile(csvPath)} type="button">
-                  打开所在目录
+{t("打开所在目录")}
                 </button>
               </div>
             )}
 
             {rows.length === 0 ? (
               <div className="empty" style={{ marginTop: 12 }}>
-                {onlyAlive ? "没有存活主机，取消勾选「仅显示存活」可查看全部" : "没有匹配的记录"}
+                {onlyAlive ? t("没有存活主机，取消勾选「仅显示存活」可查看全部") : t("没有匹配的记录")}
               </div>
             ) : (
               <>
                 <table className="table" style={{ marginTop: 12 }}>
                   <thead>
                     <tr>
-                      <th>IP 地址</th>
-                      <th>状态</th>
-                      <th>判定</th>
+                      <th>{t("IP 地址")}</th>
+                      <th>{t("状态")}</th>
+                      <th>{t("判定")}</th>
                       <th>RTT</th>
-                      <th>丢包</th>
-                      <th>端口</th>
+                      <th>{t("丢包")}</th>
+                      <th>{t("端口")}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -337,10 +325,10 @@ export default function IpScan() {
                         <td className="mono">{h.ip}</td>
                         <td>
                           <span className={`tag ${h.alive ? "ok" : "muted"}`}>
-                            {h.alive ? "存活" : "无响应"}
+                            {h.alive ? t("存活") : t("无响应")}
                           </span>
                         </td>
-                        <td className="mono">{METHOD_LABEL[h.method]}</td>
+                        <td className="mono">{t(METHOD_LABEL[h.method])}</td>
                         <td className="mono">
                           {h.rttMs === null ? "—" : `${h.rttMs.toFixed(1)} ms`}
                         </td>
@@ -352,7 +340,7 @@ export default function IpScan() {
                 </table>
                 {rows.length > MAX_ROWS && (
                   <p className="compare-summary">
-                    共 {rows.length} 条，表格仅显示前 {MAX_ROWS} 条；完整结果请导出 CSV。
+                    {tf("共 {0} 条，表格仅显示前 {1} 条；完整结果请导出 CSV。", rows.length, MAX_ROWS)}
                   </p>
                 )}
               </>

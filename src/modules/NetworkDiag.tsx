@@ -3,6 +3,7 @@ import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { onDiagnosisProgress, runDiagnosis } from "../lib/api";
 import type { DiagnosisOutcome, Grade, OverallStatus, PortFailureClass } from "../lib/types";
 
+import { t, tf } from "../lib/i18n";
 const GRADE_LABEL: Record<Grade, string> = {
   excellent: "极佳",
   normal: "正常",
@@ -62,7 +63,7 @@ export default function NetworkDiag() {
       .map((s) => {
         const n = Number(s);
         if (!Number.isInteger(n) || n < 1 || n > 65535) {
-          throw new Error(`端口无效：${s}`);
+          throw new Error(tf("端口无效：{0}", s));
         }
         return n;
       });
@@ -75,7 +76,7 @@ export default function NetworkDiag() {
     setRunning(true);
     try {
       const ports = parsePorts();
-      if (!target.trim()) throw new Error("请填写诊断目标。");
+      if (!target.trim()) throw new Error(t("请填写诊断目标。"));
       const r = await runDiagnosis({
         target: target.trim(),
         ports,
@@ -98,7 +99,7 @@ export default function NetworkDiag() {
       await revealItemInDir(outcome.reportPath);
     } catch {
       await navigator.clipboard.writeText(outcome.reportPath).catch(() => undefined);
-      setError("无法定位文件，报告路径已复制到剪贴板。");
+      setError(t("无法定位文件，报告路径已复制到剪贴板。"));
     }
   }
 
@@ -106,24 +107,24 @@ export default function NetworkDiag() {
     <div className="stack">
       <section className="card">
         <div className="card-head">
-          <span className="card-title">诊断目标</span>
-          <span className="card-hint">原生 ICMP + TCP 探测，不依赖系统命令</span>
+          <span className="card-title">{t("诊断目标")}</span>
+          <span className="card-hint">{t("原生 ICMP + TCP 探测，不依赖系统命令")}</span>
         </div>
 
         <div className="form-row">
           <div className="field" style={{ flex: "1 1 240px" }}>
-            <label htmlFor="target">域名或 IP</label>
+            <label htmlFor="target">{t("域名或 IP")}</label>
             <input
               id="target"
               className="input mono"
               value={target}
               onChange={(e) => setTarget(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && !running && void start()}
-              placeholder="example.com 或 192.168.1.1"
+              placeholder={t("example.com 或 192.168.1.1")}
             />
           </div>
           <div className="field" style={{ flex: "1 1 200px" }}>
-            <label htmlFor="ports">端口（逗号分隔，可留空）</label>
+            <label htmlFor="ports">{t("端口（逗号分隔，可留空）")}</label>
             <input
               id="ports"
               className="input mono"
@@ -133,17 +134,17 @@ export default function NetworkDiag() {
             />
           </div>
           <button className="btn primary" onClick={() => void start()} disabled={running} type="button">
-            {running ? "诊断中…" : "开始诊断"}
+            {running ? t("诊断中…") : t("开始诊断")}
           </button>
         </div>
 
         <div className="form-row" style={{ marginTop: 12, alignItems: "center" }}>
           <label className="check">
             <input type="checkbox" checked={enablePing} onChange={(e) => setEnablePing(e.target.checked)} />
-            <span>启用 ICMP</span>
+            <span>{t("启用 ICMP")}</span>
           </label>
           <div className="field" style={{ width: 110 }}>
-            <label htmlFor="pingCount">发包数</label>
+            <label htmlFor="pingCount">{t("发包数")}</label>
             <input
               id="pingCount"
               className="input mono"
@@ -153,7 +154,7 @@ export default function NetworkDiag() {
             />
           </div>
           <div className="field" style={{ width: 130 }}>
-            <label htmlFor="samples">每端口样本</label>
+            <label htmlFor="samples">{t("每端口样本")}</label>
             <input
               id="samples"
               className="input mono"
@@ -166,7 +167,7 @@ export default function NetworkDiag() {
         {running && (
           <div className="progress-line">
             <span className="spin" />
-            <span>{phase || "准备中…"}</span>
+            <span>{phase || t("准备中…")}</span>
           </div>
         )}
 
@@ -180,9 +181,9 @@ export default function NetworkDiag() {
       {report?.summary && (
         <section className="card">
           <div className="card-head">
-            <span className="card-title">结论</span>
+            <span className="card-title">{t("结论")}</span>
             <span className={`tag ${STATUS_TONE[report.summary.overall]}`}>
-              {GRADE_LABEL[report.summary.grade]}
+              {t(GRADE_LABEL[report.summary.grade])}
             </span>
           </div>
           <div className={`headline ${STATUS_TONE[report.summary.overall]}`}>{report.summary.headline}</div>
@@ -193,7 +194,7 @@ export default function NetworkDiag() {
           </ul>
           {report.summary.actions.length > 0 && (
             <div className="actions">
-              <span className="actions-title">建议</span>
+              <span className="actions-title">{t("建议")}</span>
               <ul className="bullets">
                 {report.summary.actions.map((a) => (
                   <li key={a}>{a}</li>
@@ -207,19 +208,19 @@ export default function NetworkDiag() {
       {outcome?.compare && (
         <section className="card">
           <div className="card-head">
-            <span className="card-title">与上次诊断对比</span>
+            <span className="card-title">{t("与上次诊断对比")}</span>
             <span className="card-hint">
-              上次 {new Date(outcome.compare.previousFinishedAt).toLocaleString()}
+              {tf("上次 {0}", new Date(outcome.compare.previousFinishedAt).toLocaleString())}
             </span>
           </div>
           <div className="result-grid">
             <Cell
-              k="档位变化"
-              v={`${GRADE_LABEL[outcome.compare.previousGrade]} → ${GRADE_LABEL[outcome.compare.currentGrade]}`}
+              k={t("档位变化")}
+              v={`${t(GRADE_LABEL[outcome.compare.previousGrade])} → ${t(GRADE_LABEL[outcome.compare.currentGrade])}`}
             />
-            <Cell k="丢包变化" v={delta(outcome.compare.lossDelta, "%")} />
-            <Cell k="平均时延变化" v={delta(outcome.compare.latencyDeltaMs, " ms")} />
-            <Cell k="抖动变化" v={delta(outcome.compare.jitterDeltaMs, " ms")} />
+            <Cell k={t("丢包变化")} v={delta(outcome.compare.lossDelta, "%")} />
+            <Cell k={t("平均时延变化")} v={delta(outcome.compare.latencyDeltaMs, " ms")} />
+            <Cell k={t("抖动变化")} v={delta(outcome.compare.jitterDeltaMs, " ms")} />
           </div>
           <p className="compare-summary">{outcome.compare.summary}</p>
         </section>
@@ -228,13 +229,13 @@ export default function NetworkDiag() {
       {outcome && (
         <section className="card report-bar">
           <div style={{ minWidth: 0 }}>
-            <div className="cell-k">技术报告已生成</div>
+            <div className="cell-k">{t("技术报告已生成")}</div>
             <div className="kv-v mono" style={{ marginTop: 4 }}>
               {outcome.reportPath}
             </div>
           </div>
           <button className="btn" onClick={() => void revealReport()} type="button">
-            打开所在目录
+{t("打开所在目录")}
           </button>
         </section>
       )}
@@ -243,7 +244,7 @@ export default function NetworkDiag() {
         <div className="diag-grid">
           <section className="card">
             <div className="card-head">
-              <span className="card-title">域名解析</span>
+              <span className="card-title">{t("域名解析")}</span>
             </div>
             {report.dns ? (
               report.dns.error ? (
@@ -251,17 +252,17 @@ export default function NetworkDiag() {
               ) : (
                 <div className="kv">
                   <div className="kv-row">
-                    <span className="kv-k">地址</span>
+                    <span className="kv-k">{t("地址")}</span>
                     <span className="kv-v">{report.dns.addresses.join(", ")}</span>
                   </div>
                   <div className="kv-row">
-                    <span className="kv-k">耗时</span>
+                    <span className="kv-k">{t("耗时")}</span>
                     <span className="kv-v">{report.dns.elapsedMs} ms</span>
                   </div>
                 </div>
               )
             ) : (
-              <div className="empty">未执行</div>
+              <div className="empty">{t("未执行")}</div>
             )}
           </section>
 
@@ -270,22 +271,22 @@ export default function NetworkDiag() {
               <span className="card-title">ICMP</span>
               {report.ping && (
                 <span className="card-hint">
-                  {report.ping.received}/{report.ping.attempted} 通
+                  {tf("{0}/{1} 通", report.ping.received, report.ping.attempted)}
                 </span>
               )}
             </div>
             {report.ping && report.ping.attempted > 0 ? (
               <>
                 <div className="result-grid">
-                  <Cell k="丢包率" v={`${(100 * report.ping.lost / report.ping.attempted).toFixed(0)}%`} />
-                  <Cell k="平均" v={fmt(report.ping.avgMs, "ms")} />
-                  <Cell k="最小" v={fmt(report.ping.minMs, "ms")} />
-                  <Cell k="最大" v={fmt(report.ping.maxMs, "ms")} />
+                  <Cell k={t("丢包率")} v={`${(100 * report.ping.lost / report.ping.attempted).toFixed(0)}%`} />
+                  <Cell k={t("平均")} v={fmt(report.ping.avgMs, "ms")} />
+                  <Cell k={t("最小")} v={fmt(report.ping.minMs, "ms")} />
+                  <Cell k={t("最大")} v={fmt(report.ping.maxMs, "ms")} />
                 </div>
                 <RttBars rtts={report.ping.samples.map((s) => s.rttMs)} />
               </>
             ) : (
-              <div className="empty">未启用或目标不响应 ICMP</div>
+              <div className="empty">{t("未启用或目标不响应 ICMP")}</div>
             )}
           </section>
         </div>
@@ -294,17 +295,17 @@ export default function NetworkDiag() {
       {report && report.ports.length > 0 && (
         <section className="card">
           <div className="card-head">
-            <span className="card-title">端口探测</span>
-            <span className="card-hint">{report.ports.length} 个端口</span>
+            <span className="card-title">{t("端口探测")}</span>
+            <span className="card-hint">{tf("{0} 个端口", report.ports.length)}</span>
           </div>
           <table className="table">
             <thead>
               <tr>
-                <th>端口</th>
-                <th>状态</th>
-                <th>成功率</th>
-                <th>平均 RTT</th>
-                <th>说明</th>
+                <th>{t("端口")}</th>
+                <th>{t("状态")}</th>
+                <th>{t("成功率")}</th>
+                <th>{t("平均 RTT")}</th>
+                <th>{t("说明")}</th>
               </tr>
             </thead>
             <tbody>
@@ -317,7 +318,7 @@ export default function NetworkDiag() {
                     <td className="mono">{p.port}</td>
                     <td>
                       <span className={`tag ${p.failureClass === "ok" ? "ok" : "bad"}`}>
-                        {FAILURE_LABEL[p.failureClass]}
+                        {t(FAILURE_LABEL[p.failureClass])}
                       </span>
                     </td>
                     <td className="mono">{Math.round(p.successRate * 100)}%</td>
@@ -334,7 +335,7 @@ export default function NetworkDiag() {
       {report?.quality && (
         <section className="card">
           <div className="card-head">
-            <span className="card-title">质量指标</span>
+            <span className="card-title">{t("质量指标")}</span>
           </div>
           <ul className="bullets">
             {report.quality.metricLines.map((l) => (
@@ -347,7 +348,7 @@ export default function NetworkDiag() {
       {report?.degradations.length ? (
         <section className="card">
           <div className="card-head">
-            <span className="card-title">降级事件</span>
+            <span className="card-title">{t("降级事件")}</span>
           </div>
           <ul className="bullets">
             {report.degradations.map((d) => (
@@ -378,7 +379,7 @@ function fmt(v: number | null, unit: string) {
 
 function delta(v: number | null, unit: string) {
   if (v === null) return "—";
-  if (Math.abs(v) < 0.05) return "持平";
+  if (Math.abs(v) < 0.05) return t("持平");
   return `${v > 0 ? "+" : "-"}${Math.abs(v).toFixed(1)}${unit}`;
 }
 
@@ -394,9 +395,9 @@ function RttBars({ rtts }: { rtts: (number | null)[] }) {
   return (
     <div style={{ marginTop: 12 }}>
       <div className="cell-k" style={{ marginBottom: 6 }}>
-        RTT 序列
+        {t("RTT 序列")}
       </div>
-      <svg width={Math.min(width, 420)} height={h + 4} role="img" aria-label="RTT 序列">
+      <svg width={Math.min(width, 420)} height={h + 4} role="img" aria-label={t("RTT 序列")}>
         {rtts.map((v, i) => {
           const bh = v === null ? 3 : Math.max(3, (v / max) * h);
           return (

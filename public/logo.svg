@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="青丘湖 Linkforge">
+  <defs>
+    <!-- 盾牌双色：主色 #007175，中线左浅右深保留层次 -->
+    <linearGradient id="shieldLight" gradientUnits="userSpaceOnUse" x1="110" y1="80" x2="256" y2="464">
+      <stop offset="0" stop-color="#2a9ea2" />
+      <stop offset="1" stop-color="#118084" />
+    </linearGradient>
+    <linearGradient id="shieldDark" gradientUnits="userSpaceOnUse" x1="256" y1="76" x2="420" y2="464">
+      <stop offset="0" stop-color="#007175" />
+      <stop offset="1" stop-color="#005a5e" />
+    </linearGradient>
+    <clipPath id="shieldClip">
+      <path
+        d="M256 76 L402 133 Q420 141 420 164 V276 C420 352 372 424 256 464 C140 424 92 352 92 276 V164 Q92 141 110 133 Z"
+      />
+    </clipPath>
+  </defs>
+
+  <!-- 盾面：整块先铺浅半，再在裁剪内叠右半主色 -->
+  <g clip-path="url(#shieldClip)">
+    <rect x="0" y="0" width="512" height="512" fill="url(#shieldLight)" />
+    <rect x="256" y="0" width="256" height="512" fill="url(#shieldDark)" />
+  </g>
+
+  <!-- 盾内网络拓扑：上下小节点、左右大节点，Z 形连线加两段竖向引脚 -->
+  <g fill="none" stroke="#ffffff" stroke-width="18" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M266 174 L351 251" />
+    <path d="M351 251 H164" />
+    <path d="M164 251 L269 329" />
+    <path d="M262 174 V236" />
+    <path d="M262 282 V329" />
+  </g>
+  <g fill="#ffffff">
+    <circle cx="266" cy="174" r="22" />
+    <circle cx="351" cy="251" r="28" />
+    <circle cx="164" cy="251" r="28" />
+    <circle cx="269" cy="329" r="22" />
+  </g>
+</svg>

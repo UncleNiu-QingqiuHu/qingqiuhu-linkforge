@@ -1,4 +1,6 @@
-# 青丘湖网络工作台
+# 青丘湖 Linkforge
+
+**简体中文** | [English](README.en.md)
 
 Windows / macOS / Linux 桌面网络工作台，Rust + Tauri 2 + React 实现。
 
@@ -31,6 +33,9 @@ Windows / macOS / Linux 桌面网络工作台，Rust + Tauri 2 + React 实现。
 | 对话历史落盘与多会话管理 | 已完成 |
 | 会话导出为 Markdown 报告 | 已完成 |
 | 数据目录（跨平台可写 / 便携模式 / 旧数据迁移） | 已完成 |
+| 明 / 暗 / 青三主题 | 已完成 |
+| 中英双语界面 | 已完成 |
+| 系统托盘常驻（关闭隐藏 / 托盘唤回） | 已完成 |
 | 关于 / 许可 | 已完成 |
 | 带宽测试 | 待定（需对端配合，暂不纳入） |
 
@@ -82,12 +87,16 @@ cargo test        # 跑 Rust 单测
 │   ├── qqhu-core/          # 领域模型 / 子网计算 / 质量评分 / 扫描范围解析（零平台依赖）
 │   ├── qqhu-sys/           # 平台抽象层：HostPlatform trait + 能力矩阵 + ARP 采集
 │   ├── qqhu-probe/         # 原生探针：ICMP / TCP / DNS / IP 扫描 / 诊断编排
-│   └── qqhu-report/        # Markdown 报告渲染 / 历史索引与对比
-├── src-tauri/              # Tauri 应用层：IPC 命令
+│   ├── qqhu-report/        # Markdown 报告渲染 / 历史索引与对比
+│   ├── qqhu-pki/           # 私有 CA 与证书签发（PEM / PFX）
+│   ├── qqhu-acme/          # ACME DNS-01 签发与自动续期
+│   ├── qqhu-secret/        # 凭据存储（系统凭据管理器）
+│   └── qqhu-agent/         # AI Agent：模型接入、流式对话、工具调用、技能与身份
+├── src-tauri/              # Tauri 应用层：IPC 命令、系统托盘、续期调度
 ├── src/                    # 前端 React + TS
-│   ├── components/         # Sidebar / AiPanel
+│   ├── components/         # Sidebar / AiPanel / AiChat / AiSettings / AiSkills
 │   ├── modules/            # 各功能页面
-│   └── lib/                # 类型契约与 IPC 封装
+│   └── lib/                # 类型契约与 IPC 封装、i18n、主题
 ├── ThirdParty/             # 随包分发的第三方工具（iperf3 等）
 └── skills/                 # AI Agent 可加载的技能定义
 ```
@@ -124,7 +133,8 @@ cargo test        # 跑 Rust 单测
 **4. AI Agent 为常驻右栏，不是导航页**
 
 右侧栏保留在任意模块之上，并把当前模块名作为上下文传入（`contextLabel`），
-接入模型时随请求一并送入。IPC 通道已打通，`ai_chat` 目前返回明确的未实现错误。
+随请求一并送入模型。已支持 OpenAI 兼容流式对话、工具调用、技能导入与三种执业身份
+（网络工程师 / 运维工程师 / 白帽子安全工程师），身份边界由工具面约束而非仅靠提示词。
 
 **5. 探针不依赖外部可执行文件**
 

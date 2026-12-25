@@ -3,12 +3,12 @@ resolver = "2"
 members = ["crates/qqhu-core", "crates/qqhu-sys", "crates/qqhu-probe", "crates/qqhu-report", "crates/qqhu-pki", "crates/qqhu-acme", "crates/qqhu-secret", "crates/qqhu-agent", "src-tauri"]
 
 [workspace.package]
-version = "4.0.0-alpha.18"
+version = "4.0.0-alpha.19"
 edition = "2021"
 rust-version = "1.82"
 license = "MIT"
-authors = ["Mr. Z <mr.zed@qq.com>"]
-repository = "https://github.com/UncleNiu-QingqiuHu/network_diagnosis"
+authors = ["Mr. Z <bob@qingqiuhu.com>"]
+repository = "https://github.com/UncleNiu-QingqiuHu/qingqiuhu-linkforge.git"
 
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }

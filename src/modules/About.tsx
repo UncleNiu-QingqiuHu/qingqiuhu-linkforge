@@ -3,6 +3,7 @@ import { openPath, openUrl } from "@tauri-apps/plugin-opener";
 import { aboutInfo, isTauri } from "../lib/api";
 import type { AboutInfo } from "../lib/types";
 
+import { t, tf } from "../lib/i18n";
 export default function About() {
   const [info, setInfo] = useState<AboutInfo | null>(null);
   const [err, setErr] = useState("");
@@ -35,14 +36,20 @@ export default function About() {
   }
 
   if (err) return <div className="alert error">{err}</div>;
-  if (!info) return <div className="empty">正在读取…</div>;
+  if (!info) return <div className="empty">{t("正在读取…")}</div>;
 
   return (
     <div className="stack">
       <section className="card about-hero">
-        <div className="brand-mark" style={{ width: 44, height: 44, background: "linear-gradient(135deg,#0F6E56,#141d29)", border: "1px solid #2dd4a733" }} />
+        <img
+          className="brand-mark"
+          src="/logo.svg"
+          alt=""
+          aria-hidden="true"
+          style={{ width: 44, height: 44 }}
+        />
         <div>
-          <div className="about-name">{info.name}</div>
+          <div className="about-name">{t(info.name)}</div>
           <div className="about-sub">
             {info.nameEn} · v{info.version}
           </div>
@@ -55,64 +62,64 @@ export default function About() {
 
       <section className="card">
         <div className="card-head">
-          <span className="card-title">作者与联系方式</span>
+          <span className="card-title">{t("作者与联系方式")}</span>
         </div>
         <div className="kv">
-          <Row k="作者" v={info.author} />
-          <Row k="邮箱" v={info.email} link={`mailto:${info.email}`} onOpen={open} />
+          <Row k={t("作者")} v={info.author} />
+          <Row k={t("邮箱")} v={info.email} link={`mailto:${info.email}`} onOpen={open} />
           <Row k="QQ" v={info.qq} />
-          <Row k="QQ 群" v={info.qqGroup} />
-          <Row k="官方网站" v={info.website} link={info.website} onOpen={open} />
-          <Row k="社区" v={info.community} link={info.community} onOpen={open} />
-          <Row k="代码仓库" v={info.repository} link={info.repository} onOpen={open} />
+          <Row k={t("QQ 群")} v={info.qqGroup} />
+          <Row k={t("官方网站")} v={info.website} link={info.website} onOpen={open} />
+          <Row k={t("社区")} v={info.community} link={info.community} onOpen={open} />
+          <Row k={t("代码仓库")} v={info.repository} link={info.repository} onOpen={open} />
         </div>
       </section>
 
       <section className="card">
         <div className="card-head">
-          <span className="card-title">运行环境</span>
+          <span className="card-title">{t("运行环境")}</span>
         </div>
         <div className="kv">
-          <Row k="主机名" v={info.hostname} />
-          <Row k="系统" v={info.osSummary} />
-          <Row k="权限" v={info.elevated ? "管理员 / root" : "普通用户"} />
+          <Row k={t("主机名")} v={info.hostname} />
+          <Row k={t("系统")} v={info.osSummary} />
+          <Row k={t("权限")} v={info.elevated ? t("管理员 / root") : t("普通用户")} />
         </div>
       </section>
 
       <section className="card">
         <div className="card-head">
-          <span className="card-title">数据目录</span>
+          <span className="card-title">{t("数据目录")}</span>
           <button
             className="btn"
             type="button"
             onClick={() => void openDataDir(info.dataRoot)}
           >
-            打开目录
+{t("打开目录")}
           </button>
         </div>
         {info.dataMigrated.length > 0 && (
           <div className="alert info" style={{ marginBottom: 12 }}>
-            检测到旧版本数据，已将 {info.dataMigrated.join("、")} 迁移到当前数据目录。
-            原目录 {info.dataMigratedFrom} 保留未删除，确认无误后可自行清理。
+            {tf("检测到旧版本数据，已将 {0} 迁移到当前数据目录。原目录 {1} 保留未删除，确认无误后可自行清理。", info.dataMigrated.join(t("、")), info.dataMigratedFrom)}
           </div>
         )}
         <div className="kv">
-          <Row k="位置" v={info.dataRoot} />
-          <Row k="模式" v={info.dataMode} />
+          <Row k={t("位置")} v={info.dataRoot} />
+          <Row k={t("模式")} v={info.dataMode} />
         </div>
         <p className="about-copy dim" style={{ marginTop: 10 }}>
-          报告、证书库（含私钥）、Agent 配置与会话都存在这里。备份时整个目录拷走即可。
-          便携模式想固定数据在程序旁边，可在可执行文件同级放一个空的 <code>portable.flag</code>。
+{t("报告、证书库（含私钥）、Agent 配置与会话都存在这里。备份时整个目录拷走即可。")}
+          {t("便携模式想固定数据在程序旁边，可在可执行文件同级放一个空的")}{" "}
+          <code>portable.flag</code>{t("。")}
         </p>
       </section>
 
       <section className="card">
         <div className="card-head">
-          <span className="card-title">版权</span>
+          <span className="card-title">{t("版权")}</span>
         </div>
         <p className="about-copy">{info.copyright}</p>
         <p className="about-copy dim">
-          本项目基于 {info.license} 发布，可自由使用、修改与再分发，须保留版权与许可声明。完整条款见「许可」页。
+          {tf("本项目基于 {0} 发布，可自由使用、修改与再分发，须保留版权与许可声明。完整条款见「许可」页。", info.license)}
         </p>
       </section>
     </div>
@@ -134,7 +141,7 @@ function Row({
     <div className="kv-row">
       <span className="kv-k">{k}</span>
       {link ? (
-        <button className="kv-link" onClick={() => void onOpen?.(link)} type="button" title="点击打开">
+        <button className="kv-link" onClick={() => void onOpen?.(link)} type="button" title={t("点击打开")}>
           {v}
         </button>
       ) : (

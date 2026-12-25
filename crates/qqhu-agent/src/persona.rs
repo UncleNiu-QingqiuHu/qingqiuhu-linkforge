@@ -43,9 +43,9 @@ impl Persona {
     /// 中文名。
     pub fn label(self) -> &'static str {
         match self {
-            Persona::Network => "网络管理",
-            Persona::Ops => "运维",
-            Persona::WhiteHat => "白帽子",
+            Persona::Network => "网络工程师",
+            Persona::Ops => "运维工程师",
+            Persona::WhiteHat => "白帽子安全工程师",
         }
     }
 
@@ -61,8 +61,10 @@ impl Persona {
     /// 解析身份标识，未知值回退默认身份。
     pub fn parse(input: &str) -> Persona {
         match input.trim().to_ascii_lowercase().as_str() {
-            "ops" | "operation" | "operations" | "运维" => Persona::Ops,
-            "whitehat" | "white-hat" | "security" | "白帽子" | "白帽" => Persona::WhiteHat,
+            "ops" | "operation" | "operations" | "运维" | "运维工程师" => Persona::Ops,
+            "whitehat" | "white-hat" | "security" | "白帽子" | "白帽" | "白帽子安全工程师" => {
+                Persona::WhiteHat
+            }
             _ => Persona::Network,
         }
     }
@@ -112,6 +114,8 @@ mod tests {
         assert_eq!(Persona::parse(" WHITEHAT "), Persona::WhiteHat);
         assert_eq!(Persona::parse("运维"), Persona::Ops);
         assert_eq!(Persona::parse("白帽子"), Persona::WhiteHat);
+        assert_eq!(Persona::parse("运维工程师"), Persona::Ops);
+        assert_eq!(Persona::parse("白帽子安全工程师"), Persona::WhiteHat);
     }
 
     #[test]
@@ -135,6 +139,8 @@ mod tests {
     #[test]
     fn default_is_network() {
         assert_eq!(Persona::default(), Persona::Network);
-        assert_eq!(Persona::default().label(), "网络管理");
+        assert_eq!(Persona::default().label(), "网络工程师");
+        assert_eq!(Persona::Ops.label(), "运维工程师");
+        assert_eq!(Persona::WhiteHat.label(), "白帽子安全工程师");
     }
 }

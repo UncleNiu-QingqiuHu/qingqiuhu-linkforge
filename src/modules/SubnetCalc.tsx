@@ -2,6 +2,7 @@ import { useState } from "react";
 import { subnetCalc, subnetFromCidr, subnetSubdivide } from "../lib/api";
 import type { SubnetCalcResult } from "../lib/types";
 
+import { t, tf } from "../lib/i18n";
 type Mode = "prefix" | "netmask";
 
 const PRESETS = ["192.168.1.10/24", "10.20.30.40/22", "172.16.5.9/255.255.0.0", "203.0.113.7/30"];
@@ -25,7 +26,7 @@ export default function SubnetCalc() {
     try {
       const p = mode === "prefix" ? Number(prefix) : null;
       if (p !== null && (!Number.isInteger(p) || p < 0 || p > 32)) {
-        throw new Error("前缀长度须在 0–32 之间。");
+        throw new Error(t("前缀长度须在 0–32 之间。"));
       }
       const r = await subnetCalc(ip, p, mode === "netmask" ? netmask : null);
       setResult(r);
@@ -55,7 +56,7 @@ export default function SubnetCalc() {
     setTree("");
     try {
       const c = Number(child);
-      if (!Number.isInteger(c) || c < 0 || c > 32) throw new Error("子网前缀须在 0–32 之间。");
+      if (!Number.isInteger(c) || c < 0 || c > 32) throw new Error(t("子网前缀须在 0–32 之间。"));
       setTree(await subnetSubdivide(parent, c, 64));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -66,20 +67,20 @@ export default function SubnetCalc() {
     <div className="stack">
       <section className="card">
         <div className="card-head">
-          <span className="card-title">按主机地址计算所属网段</span>
+          <span className="card-title">{t("按主机地址计算所属网段")}</span>
           <div className="segmented">
             <button className={mode === "prefix" ? "on" : ""} onClick={() => setMode("prefix")} type="button">
-              前缀
+{t("前缀")}
             </button>
             <button className={mode === "netmask" ? "on" : ""} onClick={() => setMode("netmask")} type="button">
-              点分掩码
+{t("点分掩码")}
             </button>
           </div>
         </div>
 
         <div className="form-row">
           <div className="field" style={{ flex: "1 1 200px" }}>
-            <label htmlFor="ip">IPv4 地址</label>
+            <label htmlFor="ip">{t("IPv4 地址")}</label>
             <input
               id="ip"
               className="input mono"
@@ -92,7 +93,7 @@ export default function SubnetCalc() {
 
           {mode === "prefix" ? (
             <div className="field" style={{ width: 110 }}>
-              <label htmlFor="prefix">前缀长度</label>
+              <label htmlFor="prefix">{t("前缀长度")}</label>
               <input
                 id="prefix"
                 className="input mono"
@@ -104,7 +105,7 @@ export default function SubnetCalc() {
             </div>
           ) : (
             <div className="field" style={{ flex: "1 1 180px" }}>
-              <label htmlFor="mask">子网掩码</label>
+              <label htmlFor="mask">{t("子网掩码")}</label>
               <input
                 id="mask"
                 className="input mono"
@@ -117,7 +118,7 @@ export default function SubnetCalc() {
           )}
 
           <button className="btn primary" onClick={() => void run()} disabled={busy} type="button">
-            {busy ? "计算中…" : "计算"}
+            {busy ? t("计算中…") : t("计算")}
           </button>
         </div>
 
@@ -126,7 +127,7 @@ export default function SubnetCalc() {
             <button
               key={p}
               className="btn"
-              style={{ height: 26, padding: "0 10px", fontSize: 11, fontFamily: "var(--mono)" }}
+              style={{ height: 26, padding: "0 10px", fontSize: 12, fontFamily: "var(--mono)" }}
               onClick={() => void runCombo(p)}
               type="button"
             >
@@ -145,34 +146,34 @@ export default function SubnetCalc() {
       {result && (
         <section className="card">
           <div className="card-head">
-            <span className="card-title">计算结果</span>
-            <span className="card-hint">输入 {result.inputInterface}</span>
+            <span className="card-title">{t("计算结果")}</span>
+            <span className="card-hint">{tf("输入 {0}", result.inputInterface)}</span>
           </div>
           <div className="result-grid">
-            <Cell k="网络地址 (CIDR)" v={result.networkCidr} em />
-            <Cell k="网络地址" v={result.networkAddress} />
-            <Cell k="广播地址" v={result.broadcastAddress} />
-            <Cell k="子网掩码" v={result.netmask} />
-            <Cell k="反掩码 (wildcard)" v={result.wildcardMask} />
-            <Cell k="前缀长度" v={`/${result.prefixLen}`} />
-            <Cell k="地址总数" v={result.totalAddresses.toLocaleString()} />
-            <Cell k="可用主机数" v={result.usableHosts.toLocaleString()} em />
-            <Cell k="首个可用地址" v={result.firstHost} />
-            <Cell k="末个可用地址" v={result.lastHost} />
-            <Cell k="网段属性" v={result.scopeNote} note />
-            <Cell k="输入地址角色" v={result.hostRoleNote} note />
+            <Cell k={t("网络地址 (CIDR)")} v={result.networkCidr} em />
+            <Cell k={t("网络地址")} v={result.networkAddress} />
+            <Cell k={t("广播地址")} v={result.broadcastAddress} />
+            <Cell k={t("子网掩码")} v={result.netmask} />
+            <Cell k={t("反掩码 (wildcard)")} v={result.wildcardMask} />
+            <Cell k={t("前缀长度")} v={`/${result.prefixLen}`} />
+            <Cell k={t("地址总数")} v={result.totalAddresses.toLocaleString()} />
+            <Cell k={t("可用主机数")} v={result.usableHosts.toLocaleString()} em />
+            <Cell k={t("首个可用地址")} v={result.firstHost} />
+            <Cell k={t("末个可用地址")} v={result.lastHost} />
+            <Cell k={t("网段属性")} v={result.scopeNote} note />
+            <Cell k={t("输入地址角色")} v={result.hostRoleNote} note />
           </div>
         </section>
       )}
 
       <section className="card">
         <div className="card-head">
-          <span className="card-title">等长子网划分</span>
-          <span className="card-hint">最多列出 64 条</span>
+          <span className="card-title">{t("等长子网划分")}</span>
+          <span className="card-hint">{t("最多列出 64 条")}</span>
         </div>
         <div className="form-row">
           <div className="field" style={{ flex: "1 1 220px" }}>
-            <label htmlFor="parent">父网 CIDR</label>
+            <label htmlFor="parent">{t("父网 CIDR")}</label>
             <input
               id="parent"
               className="input mono"
@@ -182,7 +183,7 @@ export default function SubnetCalc() {
             />
           </div>
           <div className="field" style={{ width: 130 }}>
-            <label htmlFor="child">子网前缀</label>
+            <label htmlFor="child">{t("子网前缀")}</label>
             <input
               id="child"
               className="input mono"
@@ -192,11 +193,11 @@ export default function SubnetCalc() {
             />
           </div>
           <button className="btn" onClick={() => void runSubdivide()} type="button">
-            划分
+{t("划分")}
           </button>
         </div>
         <div style={{ marginTop: 14 }}>
-          {tree ? <pre className="pre">{tree}</pre> : <div className="empty">填写父网与目标前缀后点击「划分」</div>}
+          {tree ? <pre className="pre">{tree}</pre> : <div className="empty">{t("填写父网与目标前缀后点击「划分」")}</div>}
         </div>
       </section>
     </div>

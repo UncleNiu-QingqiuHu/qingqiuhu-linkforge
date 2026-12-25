@@ -14,8 +14,12 @@ import PkiCerts from "./modules/PkiCerts";
 import AcmeCert from "./modules/AcmeCert";
 import About from "./modules/About";
 import License from "./modules/License";
+import { t, setLang, useLang } from "./lib/i18n";
+import { THEMES, applyTheme, loadTheme } from "./lib/theme";
+import type { Theme } from "./lib/theme";
 
 interface ModuleView {
+  /** 中文原文，渲染时再取词，避免模块加载时就把语言写死 */
   title: string;
   desc: string;
   render: () => ReactNode;
@@ -77,15 +81,23 @@ const VIEWS: Record<string, ModuleView> = {
 export default function App() {
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [fatal, setFatal] = useState("");
-  const [active, setActive] = useState("subnet");
-  const [aiOpen, setAiOpen] = useState(true);
+  const [active, setActive] = useState("network");
+  // 右侧 AI 面板默认收起，需要时点右上角按钮展开
+  const [aiOpen, setAiOpen] = useState(false);
+  const [theme, setTheme] = useState<Theme>(() => loadTheme());
+  // 订阅语言：切换语言时整棵树重渲染，所有 t() 重新取词
+  const lang = useLang();
+
+  useEffect(() => {
+    applyTheme(theme);
+  }, [theme]);
 
   useEffect(() => {
     appInfo()
       .then((i) => {
         setInfo(i);
-        if (!i.modules.some((m) => m.key === "subnet")) {
-          setActive(i.modules[0]?.key ?? "subnet");
+        if (!i.modules.some((m) => m.key === "network")) {
+          setActive(i.modules[0]?.key ?? "network");
         }
       })
       .catch((e) => setFatal(e instanceof Error ? e.message : String(e)));
@@ -94,7 +106,10 @@ export default function App() {
   if (fatal) {
     return (
       <div className="loading" style={{ flexDirection: "column", gap: 8 }}>
-        <div style={{ color: "var(--danger)" }}>初始化失败：{fatal}</div>
+        <div style={{ color: "var(--danger)" }}>
+          {t("初始化失败：")}
+          {fatal}
+        </div>
       </div>
     );
   }
@@ -104,15 +119,20 @@ export default function App() {
       <div className="loading">
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <span className="spin" />
-          <span>正在读取运行环境…</span>
+          <span>{t("正在读取运行环境…")}</span>
         </div>
       </div>
     );
   }
 
   const modules = info.modules;
-  const view = VIEWS[active] ?? VIEWS.subnet;
-  const activeLabel = modules.find((m) => m.key === active)?.label ?? view.title;
+  const view = VIEWS[active] ?? VIEWS.network;
+  const currentTheme = THEMES.find((item) => item.id === theme) ?? THEMES[0];
+  const cycleTheme = () => {
+    const idx = THEMES.findIndex((item) => item.id === theme);
+    setTheme(THEMES[(idx + 1) % THEMES.length].id);
+  };
+  const activeLabel = t(modules.find((m) => m.key === active)?.label ?? view.title);
 
   return (
     <div className={`app${aiOpen ? "" : " ai-collapsed"}`}>
@@ -122,11 +142,31 @@ export default function App() {
         <header className="topbar">
           <div>
             <h1>{activeLabel}</h1>
-            <p>{view.desc}</p>
+            <p>{t(view.desc)}</p>
           </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            {!isTauri && <span className="badge warn">浏览器预览</span>}
-            <span className="badge">{info.osSummary}</span>
+          <div className="topbar-tools">
+            <button
+              type="button"
+              className="tool-icon"
+              title={`${t("主题")} · ${t(currentTheme.title)} · ${t("点击切换")}`}
+              aria-label={`${t("主题")} · ${t(currentTheme.title)}`}
+              onClick={cycleTheme}
+            >
+              <ThemeIcon id={theme} />
+            </button>
+            <button
+              type="button"
+              className="tool-icon tool-lang"
+              title={`${t("语言")} · ${lang === "zh" ? t("简体中文") : t("英文")} · ${t("点击切换")}`}
+              aria-label={`${t("语言")} · ${lang === "zh" ? t("简体中文") : t("英文")}`}
+              onClick={() => setLang(lang === "zh" ? "en" : "zh")}
+            >
+              <GlobeIcon />
+              <span className="tool-badge" aria-hidden="true">
+                {lang === "zh" ? "中" : "EN"}
+              </span>
+            </button>
+            {!isTauri && <span className="badge warn">{t("浏览器预览")}</span>}
           </div>
         </header>
         <div className="content">{view.render()}</div>
@@ -134,5 +174,61 @@ export default function App() {
 
       <AiPanel collapsed={!aiOpen} onToggle={() => setAiOpen((v) => !v)} contextLabel={activeLabel} />
     </div>
+  );
+}
+
+/** 主题图标：明色太阳、暗色月牙、青色叶片，与当前主题一一对应。 */
+function ThemeIcon({ id }: { id: Theme }) {
+  const common = {
+    width: 15,
+    height: 15,
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 1.7,
+    strokeLinecap: "round" as const,
+    strokeLinejoin: "round" as const,
+    "aria-hidden": true,
+  };
+  if (id === "light") {
+    return (
+      <svg {...common}>
+        <circle cx="12" cy="12" r="4" />
+        <path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M18.7 5.3l-1.6 1.6M6.9 17.1l-1.6 1.6" />
+      </svg>
+    );
+  }
+  if (id === "dark") {
+    return (
+      <svg {...common}>
+        <path d="M20 14.2A8.2 8.2 0 0 1 9.8 4a8.2 8.2 0 1 0 10.2 10.2z" />
+      </svg>
+    );
+  }
+  return (
+    <svg {...common}>
+      <path d="M5 19c0-7 4.5-12 14-13-1 9.5-6 14-13 14H5z" />
+      <path d="M5 19c3-4.5 6.5-7.5 11-9.5" />
+    </svg>
+  );
+}
+
+/** 语言图标：地球经纬线。 */
+function GlobeIcon() {
+  return (
+    <svg
+      width={15}
+      height={15}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.7}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r="9" />
+      <path d="M3 12h18M12 3c2.6 2.5 4 5.5 4 9s-1.4 6.5-4 9c-2.6-2.5-4-5.5-4-9s1.4-6.5 4-9z" />
+    </svg>
   );
 }

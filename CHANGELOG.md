@@ -4,6 +4,47 @@
 > 从 4.0.0 起，本项目改用 Rust + Tauri 重写。下方 `3.x` 记录属于 Python + tkinter 实现，
 > 该实现已归档到 `legacy/python-v3` 分支，仅保留查阅。
 
+## [4.0.0-alpha.19] — 2026-12-25
+
+### 新增
+- **品牌更名为「青丘湖 Linkforge」并更换图标**：窗口标题、关于页、导出报告页脚、Agent 提示词与 README 同步改名；
+  新图标为透明底双色青色盾牌（主色 `#007175`）内嵌白色网络拓扑，以 `public/logo.svg` 为唯一来源经
+  `tauri icon` 生成桌面 5 件套；`build.rs` 为图标文件增加 `rerun-if-changed`，修复换图标后标题栏不更新的问题。
+- **明 / 暗 / 青三主题**：`styles.css` 颜色全部令牌化并按 `data-theme` 切换，主题落盘持久化；
+  青主题取低饱和青瓷浅底，避免亮青刺眼。
+- **中英双语界面**：新增轻量 i18n（`t()` / `tf()`，中文原文为键 + 545 条英文词条 + `localStorage` 持久化），
+  17 个界面文件全部接入；顶栏以图标按钮切换主题与语言，语言按钮带「中 / EN」角标。
+- **系统托盘常驻**：新增 `tray.rs`，关闭窗口改为隐藏到托盘，左键唤回并置前，右键菜单提供「显示主窗口 / 退出」；
+  tauri 启用 `tray-icon` 特性。
+- **AI 对话输入区改造**：输入框改为圆角合并容器，发送 / 停止按钮以图标内置于右下角；左下角 `+` 号展开身份菜单
+  （网络工程师 / 运维工程师 / 白帽子安全工程师），当前身份以胶囊显示，白帽子沿用警示色；快捷键说明并入 placeholder；
+  移除对话栏顶部三枚身份胶囊。
+- **新建 CA 固定身份字段**：CA 名称 / 组织 / 部门 / 国家 / 电子邮箱改为带英文默认值的只读字段
+  （`Qingqiuhu Internal Root CA` / `Qingqiuhu Technology Co., Ltd.` / `Network Security Department` / `CN` / `contact@qingqiuhu.com`）；
+  `CaSpec` 新增 `email` 并写入证书 DN 的 `emailAddress`（OID `1.2.840.113549.1.9.1`），附格式校验与单测。
+- **README 英文版**：新增 `README.en.md`，中英两版顶部可互相点击切换。
+
+### 变更
+- 基础字号 13 → 14px，其余字号按比例整体上调（12→13、11→12、10→11、15→16 等），TSX 内联 11px 同步为 12px；
+  侧栏 216→236px、右侧 AI 栏 372→392px。
+- 默认窗口尺寸由 1500×940 调整为原 80% 即 1200×752；默认落地页改为「网络诊断」，右侧 AI 面板默认收起。
+- 侧栏副标题 LINKFORGE 改为 QINGQIUHU，原顶栏系统平台胶囊移至副标题后。
+- IP 扫描默认范围固定为 `192.168.1.0/24`（不再从本机网卡自动推断）；关于页邮箱改为 `bob@qingqiuhu.com`，
+  代码仓库改为 `qingqiuhu-linkforge`。
+
+### 修复
+- **AI 面板收起后中间区域不向右铺满**：根因是 `.stack` 设了 `max-width: 940px`，宽屏下卡片不随中间列变宽；
+  改为 `width: 100%` 去掉上限。
+- **定宽输入框相互挤压重叠**：网络诊断 / 路径追踪 / IP 扫描 / MAC 扫描 / 证书签发等页的 `.field` 网格列被
+  input 固有宽度撑开，定宽 110–140px 的字段溢出压到相邻字段；`.field` 网格列改为 `minmax(0, 1fr)`，
+  直属控件加 `width: 100%; min-width: 0`。
+
+### 实测
+- `pnpm build`（`tsc --noEmit` + `vite build`）通过。
+- `cargo test -p qqhu-agent --lib` 93 passed；`qqhu-report` 12 passed；`qqhu-pki` 21 passed；`qqhu-app` 24 passed。
+- 浏览器预览与无头 Chromium 截图核对：三主题切换、中英切换与语言角标、AI 输入区与身份菜单、折叠态 1600px 下铺满、
+  五个表单页输入框间距、CA 只读字段与新图标 32/512px 渲染。
+
 ## [4.0.0-alpha.18] — 2026-11-30
 
 ### 新增

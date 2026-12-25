@@ -19,14 +19,14 @@ use std::sync::Arc;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, State};
 
-pub const APP_NAME: &str = "青丘湖网络工作台";
-pub const APP_NAME_EN: &str = "Qingqiuhu Network Workbench";
+pub const APP_NAME: &str = "青丘湖 Linkforge";
+pub const APP_NAME_EN: &str = "Qingqiuhu Linkforge";
 pub const AUTHOR_NAME: &str = "Mr. Z";
-pub const AUTHOR_EMAIL: &str = "mr.zed@qq.com";
+pub const AUTHOR_EMAIL: &str = "bob@qingqiuhu.com";
 pub const AUTHOR_QQ: &str = "40061980";
 pub const AUTHOR_QQ_GROUP: &str = "292621190";
 pub const WEBSITE_URL: &str = "https://www.qingqiuhu.net";
-pub const REPO_URL: &str = "https://github.com/UncleNiu-QingqiuHu/network_diagnosis";
+pub const REPO_URL: &str = "https://github.com/UncleNiu-QingqiuHu/qingqiuhu-linkforge.git";
 pub const COMMUNITY_URL: &str = "https://www.pheks.com/community/";
 pub const COPYRIGHT: &str = "Copyright © 2025-2026 Mr. Z";
 pub const LICENSE_NAME: &str = "MIT License";

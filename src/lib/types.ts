@@ -414,6 +414,8 @@ export interface CaSpec {
   commonName: string;
   organization?: string | null;
   organizationalUnit?: string | null;
+  /** 联系邮箱，写入 DN 的 emailAddress */
+  email?: string | null;
   country?: string | null;
   state?: string | null;
   locality?: string | null;

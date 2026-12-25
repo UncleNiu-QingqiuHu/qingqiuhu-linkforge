@@ -1,7 +1,7 @@
-import type { CSSProperties } from "react";
 import type { AppInfo, ModuleInfo } from "../lib/types";
 import NavIcon from "./icons";
 
+import { t } from "../lib/i18n";
 interface Props {
   info: AppInfo | null;
   modules: ModuleInfo[];
@@ -13,10 +13,17 @@ export default function Sidebar({ info, modules, active, onSelect }: Props) {
   return (
     <aside className="sidebar">
       <div className="brand">
-        <div className="brand-mark" style={markStyle} />
+        <img className="brand-mark" src="/logo.svg" alt="" aria-hidden="true" />
         <div className="brand-text">
-          <div className="brand-title">青丘湖网络工作台</div>
-          <div className="brand-sub">workbench</div>
+          <div className="brand-title">{t("青丘湖 Linkforge")}</div>
+          <div className="brand-meta">
+            <span className="brand-sub">qingqiuhu</span>
+            {info && (
+              <span className="badge brand-os" title={info.osSummary}>
+                {t(info.osSummary)}
+              </span>
+            )}
+          </div>
         </div>
       </div>
 
@@ -27,34 +34,28 @@ export default function Sidebar({ info, modules, active, onSelect }: Props) {
             className={`nav-item${m.key === active ? " active" : ""}`}
             onClick={() => onSelect(m.key)}
             type="button"
-            title={m.label}
+            title={t(m.label)}
           >
             <NavIcon name={m.icon} />
-            <span className="nav-label">{m.label}</span>
+            <span className="nav-label">{t(m.label)}</span>
           </button>
         ))}
       </nav>
 
       <div className="sidebar-foot">
         <div className="foot-line">
-          <span>版本</span>
+          <span>{t("版本")}</span>
           <span>{info ? `v${info.version}` : "—"}</span>
         </div>
         <div className="foot-line">
-          <span>平台</span>
+          <span>{t("平台")}</span>
           <span>{info ? info.platformDisplay : "—"}</span>
         </div>
         <div className="foot-line">
-          <span>权限</span>
-          <span>{info ? (info.elevated ? "管理员" : "普通用户") : "—"}</span>
+          <span>{t("权限")}</span>
+          <span>{info ? (info.elevated ? t("管理员") : t("普通用户")) : "—"}</span>
         </div>
       </div>
     </aside>
   );
 }
-
-const markStyle: CSSProperties = {
-  background: "linear-gradient(135deg, #0F6E56, #141d29)",
-  border: "1px solid #2dd4a733",
-  position: "relative",
-};

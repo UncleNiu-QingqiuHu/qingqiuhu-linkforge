@@ -77,6 +77,9 @@ pub struct CaSpec {
     pub common_name: String,
     pub organization: Option<String>,
     pub organizational_unit: Option<String>,
+    /// 联系邮箱，写入 DN 的 emailAddress（OID 1.2.840.113549.1.9.1）
+    #[serde(default)]
+    pub email: Option<String>,
     /// 两位国家代码，如 CN
     pub country: Option<String>,
     pub state: Option<String>,
@@ -172,6 +175,12 @@ pub fn validate_ca(spec: &CaSpec) -> Result<u32, String> {
         let c = c.trim();
         if !c.is_empty() && (c.chars().count() != 2 || !c.chars().all(|ch| ch.is_ascii_alphabetic())) {
             return Err("国家代码必须是两位字母（如 CN）。".to_string());
+        }
+    }
+    if let Some(e) = &spec.email {
+        let e = e.trim();
+        if !e.is_empty() && (!e.contains('@') || e.chars().any(char::is_whitespace)) {
+            return Err("邮箱格式不正确。".to_string());
         }
     }
     let days = spec.validity_days.unwrap_or(DEFAULT_CA_DAYS);
@@ -360,6 +369,7 @@ mod tests {
             common_name: "Test CA".into(),
             organization: None,
             organizational_unit: None,
+            email: None,
             country: Some("CHN".into()),
             state: None,
             locality: None,

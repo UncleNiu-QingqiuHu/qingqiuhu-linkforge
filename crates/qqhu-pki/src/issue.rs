@@ -50,7 +50,18 @@ fn key_for(alg: KeyAlgorithm) -> Result<KeyPair, PkiError> {
     KeyPair::generate_for(rcgen_alg).map_err(|e| PkiError::Key(e.to_string()))
 }
 
-fn build_dn(cn: &str, org: Option<&str>, ou: Option<&str>, country: Option<&str>, state: Option<&str>, locality: Option<&str>) -> DistinguishedName {
+/// emailAddress 属性在 X.500 中的 OID：1.2.840.113549.1.9.1。
+const EMAIL_ADDRESS_OID: [u64; 7] = [1, 2, 840, 113549, 1, 9, 1];
+
+fn build_dn(
+    cn: &str,
+    org: Option<&str>,
+    ou: Option<&str>,
+    country: Option<&str>,
+    state: Option<&str>,
+    locality: Option<&str>,
+    email: Option<&str>,
+) -> DistinguishedName {
     let mut dn = DistinguishedName::new();
     dn.push(DnType::CommonName, cn.trim());
     if let Some(v) = country.map(str::trim).filter(|s| !s.is_empty()) {
@@ -68,6 +79,9 @@ fn build_dn(cn: &str, org: Option<&str>, ou: Option<&str>, country: Option<&str>
     if let Some(v) = ou.map(str::trim).filter(|s| !s.is_empty()) {
         dn.push(DnType::OrganizationalUnitName, v);
     }
+    if let Some(v) = email.map(str::trim).filter(|s| !s.is_empty()) {
+        dn.push(DnType::CustomDnType(EMAIL_ADDRESS_OID.to_vec()), v);
+    }
     dn
 }
 
@@ -84,7 +98,7 @@ fn subject_of(der: &[u8]) -> String {
 }
 
 /// 可读的 DN 串，用于界面与日志。
-fn dn_string(cn: &str, org: Option<&str>, ou: Option<&str>, country: Option<&str>) -> String {
+fn dn_string(cn: &str, org: Option<&str>, ou: Option<&str>, country: Option<&str>, email: Option<&str>) -> String {
     let mut parts = vec![format!("CN={}", cn.trim())];
     if let Some(v) = org.map(str::trim).filter(|s| !s.is_empty()) {
         parts.push(format!("O={v}"));
@@ -94,6 +108,9 @@ fn dn_string(cn: &str, org: Option<&str>, ou: Option<&str>, country: Option<&str
     }
     if let Some(v) = country.map(str::trim).filter(|s| !s.is_empty()) {
         parts.push(format!("C={}", v.to_ascii_uppercase()));
+    }
+    if let Some(v) = email.map(str::trim).filter(|s| !s.is_empty()) {
+        parts.push(format!("Email={v}"));
     }
     parts.join(", ")
 }
@@ -145,6 +162,7 @@ pub fn generate_ca(spec: &CaSpec) -> Result<GeneratedCa, PkiError> {
         spec.country.as_deref(),
         spec.state.as_deref(),
         spec.locality.as_deref(),
+        spec.email.as_deref(),
     );
     params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
     params.key_usages = vec![
@@ -164,6 +182,7 @@ pub fn generate_ca(spec: &CaSpec) -> Result<GeneratedCa, PkiError> {
         spec.organization.as_deref(),
         spec.organizational_unit.as_deref(),
         spec.country.as_deref(),
+        spec.email.as_deref(),
     );
     let parsed_subject = subject_of(cert.der());
     Ok(GeneratedCa {
@@ -213,7 +232,7 @@ pub fn issue_cert(
     let mut params =
         CertificateParams::new(sans.clone()).map_err(|e| PkiError::Cert(e.to_string()))?;
 
-    params.distinguished_name = build_dn(&spec.common_name, None, None, None, None, None);
+    params.distinguished_name = build_dn(&spec.common_name, None, None, None, None, None, None);
     params.is_ca = IsCa::NoCa;
     params.key_usages = vec![
         KeyUsagePurpose::DigitalSignature,
@@ -303,6 +322,7 @@ mod tests {
             common_name: "QingqiuHu Test Root CA".into(),
             organization: Some("QingqiuHu".into()),
             organizational_unit: Some("IT".into()),
+            email: None,
             country: Some("CN".into()),
             state: None,
             locality: None,
@@ -333,6 +353,23 @@ mod tests {
         assert!(ca.not_after > ca.not_before);
         assert!(ca.fingerprint.split(':').count() == 32);
         assert!(!ca.serial.is_empty());
+    }
+
+    #[test]
+    fn ca_subject_includes_email() {
+        let mut spec = ca_spec();
+        spec.email = Some("contact@qingqiuhu.com".into());
+        let ca = generate_ca(&spec).unwrap();
+        assert!(ca.subject.contains("Email=contact@qingqiuhu.com"), "实际：{}", ca.subject);
+    }
+
+    #[test]
+    fn rejects_malformed_email() {
+        let mut spec = ca_spec();
+        spec.email = Some("not-an-email".into());
+        assert!(validate_ca(&spec).is_err());
+        spec.email = Some("contact@qingqiuhu.com".into());
+        assert!(validate_ca(&spec).is_ok());
     }
 
     #[test]
