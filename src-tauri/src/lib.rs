@@ -6,10 +6,14 @@ pub mod commands;
 pub mod paths;
 pub mod renewal;
 pub mod tray;
+pub mod updater;
+
+use tauri::Manager;
 
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(commands::ScanState::default())
         .manage(renewal::RenewalState::default())
         .manage(agent::AgentState::default())
@@ -32,6 +36,9 @@ pub fn run() {
             }
             // 后台续期：启动即检查一次，之后每 6 小时一轮
             renewal::spawn(app.handle().clone());
+            // 在线更新：启动后延迟检查一次，之后每 6 小时一轮，可自动下载待确认安装
+            app.manage(updater::UpdateState::new());
+            updater::spawn(app.handle().clone());
             // 托盘常驻：关闭窗口后应用继续留在托盘
             tray::setup(app.handle())?;
             Ok(())
@@ -109,6 +116,12 @@ pub fn run() {
             agent::agent_session_delete,
             agent::agent_session_append,
             agent::agent_session_export,
+            updater::update_status,
+            updater::update_config_get,
+            updater::update_config_set,
+            updater::update_check,
+            updater::update_download,
+            updater::update_install,
         ])
         .run(tauri::generate_context!())
         .expect("应用启动失败");

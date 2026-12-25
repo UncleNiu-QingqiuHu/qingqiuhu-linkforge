@@ -36,6 +36,7 @@ It integrates network connectivity diagnostics, subnet calculation, IP / MAC sca
 | Light / Dark / Teal themes | Done |
 | Chinese / English UI | Done |
 | System tray (close to tray / restore from tray) | Done |
+| Online updates (check / auto-download / signature verification / install and restart) | Done |
 | About / License | Done |
 | Bandwidth test | TBD (requires a cooperating peer, not planned for now) |
 
@@ -75,6 +76,27 @@ The About page shows the actual path and offers an "Open folder" button.
 - **Portable build placed in a protected directory** (e.g. `Program Files`): on first launch the existing data is copied to the user data directory and a `MIGRATED.txt` file explaining the origin is left in the target directory. The original directory is not deleted; remove it yourself once verified.
 - The `QQHU_DATA_DIR` environment variable forces a data root (for testing and special deployments).
 
+## Online updates
+
+The app uses Tauri's official updater plugin: version checks, installer download, minisign signature verification and installation scheduling all live in Rust, while the front-end only renders status in the About page and asks for confirmation. See [docs/online-update.md](docs/online-update.md) for the full design, state machine, configuration and release manifest format.
+
+- **Check**: an automatic check runs 8 seconds after startup and every 6 hours afterwards; you can also trigger one from "About → Online Updates", with a 20-second timeout per check.
+- **Auto-download**: by default a new version is downloaded and verified in the background, with progress pushed to the About page and the top bar via the `update-status` event; once downloaded it stops at "Ready to install" and never restarts the app mid-task.
+- **Install**: the installer only runs after you click "Install and Restart"; on Windows it installs in NSIS passive mode and relaunches the app, while on macOS / Linux the app restarts itself after installation.
+- **Preferences**: `autoCheck` and `autoDownload` both default to `true` and are stored in `config/update.json` under the data root; toggle them directly in "About → Online Updates".
+- **Source**: reads `latest.json` from the latest GitHub Release by default; `QQHU_UPDATE_ENDPOINT` can temporarily override it with an internal mirror or canary URL (HTTPS only).
+
+### Publishing a release with updates
+
+The update manifest and installer must be signed by the same minisign key. The public key lives in `plugins.updater.pubkey` of `src-tauri/tauri.conf.json`; the private key exists only in `.keys/updater.key` (ignored by git), **back it up to a password manager or CI secret immediately, because losing it makes future updates impossible for installed users**. The key generated here for local testing has no password; before the first real release, regenerate it with `pnpm tauri signer generate -w .keys/updater.key` using a password, replace `pubkey` accordingly, and set `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` in the release environment.
+
+1. Bump the version in `Cargo.toml`, `package.json` and `src-tauri/tauri.conf.json` and update `CHANGELOG.md`.
+2. Run `pwsh scripts/sign-release.ps1 -StoreDir <store> -IdentityId <identity> -Build -Bundle`; if `TAURI_SIGNING_PRIVATE_KEY` is unset the script loads `.keys\updater.key`, signs the payload, bundles NSIS (producing the `.exe.sig` updater signature) and signs the installer.
+3. Run `pwsh scripts/make-update-manifest.ps1 -Notes "<release notes>"` to write `target\release\bundle\latest.json`, taking the version from `tauri.conf.json` and pointing the download URL at tag `v<version>`.
+4. Publish with `gh release create v<version> <installer> <installer>.sig latest.json --latest` (or `gh release upload ... --clobber` for an existing release); **do not mark it as a pre-release**, otherwise GitHub's `releases/latest` will not point to it and clients will not see the update.
+
+Known limitations: the manifest script only emits the `windows-x86_64` platform entry, so macOS and Linux auto-updates need matching platform keys from `.app.tar.gz` / `.AppImage` artifacts; users on the first updater-enabled version must install it manually once before online updates work.
+
 ## Layout
 
 ```text
@@ -101,7 +123,7 @@ The About page shows the actual path and offers an "Open folder" button.
 
 ## Versioning
 
-Versions follow the `4.0.0-alpha.x` sequence to mark the "next-generation rewrite" and keep it clearly apart from the archived Python `v3.x`. Each completed feature gets a tag (e.g. `v4.0.0-alpha.2`); `v4.0.0` will be released once it is ready to replace the old version.
+Starting from `4.0.0`, the `4.0.0-alpha.x` pre-release phase is closed and the project follows regular semantic versioning: fixes bump the patch version (e.g. `4.0.1`), backward-compatible features bump the minor version (e.g. `4.1.0`), and breaking changes bump the major version (e.g. `5.0.0`). Historical alpha tags and changelog entries are kept for reference only and are no longer maintained.
 
 The single source of truth for the version is `[workspace.package].version` in `Cargo.toml`; `src-tauri/tauri.conf.json` and `package.json` must stay in sync because packaging metadata reads those two places.
 
@@ -147,7 +169,7 @@ The built-in OUI table is short (22 entries) and only contains certain prefixes.
 
 - [x] `AppPaths`: cross-platform writable directory resolution (macOS/Linux cannot write inside the app bundle)
 - [ ] CI matrix across three platforms (windows / macos / ubuntu running `cargo check` + `cargo test`)
-- [ ] Installer signing and auto-update pipeline
+- [x] Auto-update pipeline (see "Online updates")
 - [ ] `qqhu-cli`: report diffing and batch diagnostics entry point
 
 ## License

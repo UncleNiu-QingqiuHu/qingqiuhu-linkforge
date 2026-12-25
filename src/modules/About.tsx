@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { openPath, openUrl } from "@tauri-apps/plugin-opener";
 import { aboutInfo, isTauri } from "../lib/api";
 import type { AboutInfo } from "../lib/types";
+import UpdaterCard from "../components/UpdaterCard";
 
 import { t, tf } from "../lib/i18n";
 export default function About() {
@@ -60,29 +61,24 @@ export default function About() {
         </div>
       </section>
 
+      <UpdaterCard />
+
       <section className="card">
         <div className="card-head">
           <span className="card-title">{t("作者与联系方式")}</span>
         </div>
         <div className="kv">
-          <Row k={t("作者")} v={info.author} />
-          <Row k={t("邮箱")} v={info.email} link={`mailto:${info.email}`} onOpen={open} />
-          <Row k="QQ" v={info.qq} />
-          <Row k={t("QQ 群")} v={info.qqGroup} />
+          <PairRow
+            left={{ k: t("作者"), v: info.author }}
+            right={{ k: t("邮箱"), v: info.email, link: `mailto:${info.email}`, onOpen: open }}
+          />
+          <PairRow
+            left={{ k: "QQ", v: info.qq }}
+            right={{ k: t("QQ 群"), v: info.qqGroup }}
+          />
           <Row k={t("官方网站")} v={info.website} link={info.website} onOpen={open} />
           <Row k={t("社区")} v={info.community} link={info.community} onOpen={open} />
           <Row k={t("代码仓库")} v={info.repository} link={info.repository} onOpen={open} />
-        </div>
-      </section>
-
-      <section className="card">
-        <div className="card-head">
-          <span className="card-title">{t("运行环境")}</span>
-        </div>
-        <div className="kv">
-          <Row k={t("主机名")} v={info.hostname} />
-          <Row k={t("系统")} v={info.osSummary} />
-          <Row k={t("权限")} v={info.elevated ? t("管理员 / root") : t("普通用户")} />
         </div>
       </section>
 
@@ -126,19 +122,16 @@ export default function About() {
   );
 }
 
-function Row({
-  k,
-  v,
-  link,
-  onOpen,
-}: {
+type FieldProps = {
   k: string;
   v: string;
   link?: string;
   onOpen?: (url: string) => void;
-}) {
+};
+
+function Field({ k, v, link, onOpen }: FieldProps) {
   return (
-    <div className="kv-row">
+    <>
       <span className="kv-k">{k}</span>
       {link ? (
         <button className="kv-link" onClick={() => void onOpen?.(link)} type="button" title={t("点击打开")}>
@@ -147,6 +140,27 @@ function Row({
       ) : (
         <span className="kv-v">{v}</span>
       )}
+    </>
+  );
+}
+
+function Row(props: FieldProps) {
+  return (
+    <div className="kv-row">
+      <Field {...props} />
+    </div>
+  );
+}
+
+function PairRow({ left, right }: { left: FieldProps; right: FieldProps }) {
+  return (
+    <div className="kv-row kv-row-pair">
+      <div className="kv-pair">
+        <Field {...left} />
+      </div>
+      <div className="kv-pair">
+        <Field {...right} />
+      </div>
     </div>
   );
 }

@@ -773,6 +773,49 @@ export const EN: Record<string, string> = {
     "Untrusted (signature intact, root certificate not deployed)",
   "未信任": "Untrusted",
 
+  // ---------------------------------------------------------------- 在线更新
+  "在线更新": "Online Updates",
+  "等待检查": "Idle",
+  "检查中": "Checking",
+  "已是最新": "Up to date",
+  "发现新版本": "Update available",
+  "下载中": "Downloading",
+  "待安装": "Ready to install",
+  "安装中": "Installing",
+  "更新失败": "Update failed",
+  "在线更新仅在桌面应用中可用，当前为浏览器预览模式。":
+    "Online updates are only available in the desktop app; you are in browser preview mode.",
+  "当前版本": "Current Version",
+  "最新版本": "Latest Version",
+  "正在检查更新…": "Checking for updates…",
+  "已是最新版本": "You are running the latest version.",
+  "发现新版本 v{0}，可下载并验签后安装。":
+    "Version v{0} is available; download and verify it to install.",
+  "正在下载新版本 v{0}": "Downloading version v{0}",
+  "已下载 {0} / {1}": "Downloaded {0} / {1}",
+  "已下载 {0}": "Downloaded {0}",
+  "新版本 v{0} 已下载并通过签名校验，安装后应用将重启。":
+    "Version v{0} has been downloaded and signature-verified; the app will restart after installation.",
+  "正在安装更新，应用即将退出并由安装器重启…":
+    "Installing the update; the app will exit and be restarted by the installer…",
+  "更新说明": "Release Notes",
+  "发布于 {0}": "Published {0}",
+  "正在检查…": "Checking…",
+  "检查更新": "Check for Updates",
+  "正在下载…": "Downloading…",
+  "正在安装…": "Installing…",
+  "重试下载": "Retry Download",
+  "下载更新": "Download Update",
+  "立即安装并重启": "Install and Restart",
+  "自动检查更新": "Check for updates automatically",
+  "自动下载新版本": "Download new versions automatically",
+  "发现新版本 v{0}": "Update v{0} available",
+  "正在下载更新 {0}%": "Downloading update {0}%",
+  "正在下载更新": "Downloading update",
+  "新版本 v{0} 已就绪": "Update v{0} ready",
+  "正在安装更新": "Installing update",
+  "查看更新详情": "View update details",
+
   // ---------------------------------------------------------------- 占位
   "该模块尚未实现，按里程碑逐个交付。计划能力：":
     "This module is not implemented yet; delivered milestone by milestone. Planned capabilities:",

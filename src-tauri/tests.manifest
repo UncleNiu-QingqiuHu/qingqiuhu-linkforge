@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<!-- 仅供测试二进制嵌入：mock 运行时链接后会引用 Common Controls v6 的 TaskDialogIndirect，
+     而 tauri-build 2.7.x 的清单只链接到 bin 目标，测试目标缺清单时会在加载阶段报 STATUS_ENTRYPOINT_NOT_FOUND。 -->
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+  <dependency>
+    <dependentAssembly>
+      <assemblyIdentity
+        type="win32"
+        name="Microsoft.Windows.Common-Controls"
+        version="6.0.0.0"
+        processorArchitecture="*"
+        publicKeyToken="6595b64144ccf1df"
+        language="*"
+      />
+    </dependentAssembly>
+  </dependency>
+</assembly>

@@ -37,6 +37,8 @@ import type {
   SubnetCalcResult,
   TraceProgress,
   TraceReport,
+  UpdateConfig,
+  UpdateStatus,
 } from "./types";
 
 /** 是否运行在 Tauri 容器内。浏览器直接 `pnpm dev` 时为 false。 */
@@ -122,7 +124,31 @@ export async function subnetSubdivide(
 }
 
 export async function aboutInfo(): Promise<AboutInfo> {
-  if (!isTauri) throw new Error("关于信息需要 Rust 后端。");
+  // 浏览器预览没有 Rust 后端，返回与真实环境同形的占位数据，避免「关于」页整页报错、便于检查更新卡片样式
+  if (!isTauri) {
+    return {
+      name: "青丘湖 Linkforge",
+      nameEn: "Qingqiuhu Linkforge",
+      version: __APP_VERSION__,
+      platformDisplay: "浏览器预览",
+      hostname: "browser-preview",
+      osSummary: "浏览器预览模式（未连接 Rust 后端）",
+      elevated: false,
+      author: "Mr. Z",
+      email: "bob@qingqiuhu.com",
+      qq: "40061980",
+      qqGroup: "292621190",
+      website: "https://www.qingqiuhu.com",
+      repository: "https://github.com/UncleNiu-QingqiuHu/qingqiuhu-linkforge.git",
+      community: "https://www.pheks.com/community/",
+      copyright: "Copyright © 2025-2026 Mr. Z",
+      license: "MIT License",
+      dataRoot: "浏览器预览（未连接 Rust 后端）",
+      dataMode: "浏览器预览",
+      dataMigrated: [],
+      dataMigratedFrom: "",
+    };
+  }
   return invoke<AboutInfo>("about_info");
 }
 
@@ -450,4 +476,61 @@ export async function onCodeSignProgress(
 ): Promise<() => void> {
   if (!isTauri) return () => undefined;
   return listen<CodeSignFileResult>("codesign-progress", (e) => cb(e.payload));
+}
+
+// ---------------------------------------------------------------- 在线更新
+
+const BROWSER_UPDATE_STATUS: UpdateStatus = {
+  phase: "idle",
+  currentVersion: __APP_VERSION__,
+  version: null,
+  notes: null,
+  publishedAt: null,
+  downloaded: 0,
+  total: null,
+  lastCheck: null,
+  nextCheck: null,
+  error: null,
+};
+
+/** 浏览器预览下返回固定的未检查状态，卡片仍能展示版本号。 */
+export async function updateStatus(): Promise<UpdateStatus> {
+  if (!isTauri) return BROWSER_UPDATE_STATUS;
+  return invoke<UpdateStatus>("update_status");
+}
+
+export async function updateConfigGet(): Promise<UpdateConfig> {
+  if (!isTauri) return { autoCheck: false, autoDownload: false };
+  return invoke<UpdateConfig>("update_config_get");
+}
+
+export async function updateConfigSet(config: UpdateConfig): Promise<UpdateConfig> {
+  if (!isTauri) throw new Error("在线更新需要桌面应用，请在 Tauri 窗口中运行。");
+  return invoke<UpdateConfig>("update_config_set", { config });
+}
+
+/** 手动检查更新；发现新版本且开启自动下载时会继续下载，返回最终状态。 */
+export async function checkUpdate(): Promise<UpdateStatus> {
+  if (!isTauri) throw new Error("在线更新需要桌面应用，请在 Tauri 窗口中运行。");
+  return invoke<UpdateStatus>("update_check");
+}
+
+/** 下载并验签当前待更新的安装包。 */
+export async function downloadUpdate(): Promise<UpdateStatus> {
+  if (!isTauri) throw new Error("在线更新需要桌面应用，请在 Tauri 窗口中运行。");
+  return invoke<UpdateStatus>("update_download");
+}
+
+/** 安装已下载的更新；Windows 上会启动安装器并退出应用，macOS / Linux 安装后自动重启。 */
+export async function installUpdate(): Promise<void> {
+  if (!isTauri) throw new Error("在线更新需要桌面应用，请在 Tauri 窗口中运行。");
+  return invoke<void>("update_install");
+}
+
+/** 订阅更新状态与下载进度，返回取消订阅函数。 */
+export async function onUpdateStatus(
+  handler: (status: UpdateStatus) => void,
+): Promise<() => void> {
+  if (!isTauri) return () => undefined;
+  return listen<UpdateStatus>("update-status", (e) => handler(e.payload));
 }

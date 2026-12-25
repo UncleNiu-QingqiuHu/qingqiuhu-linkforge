@@ -692,3 +692,35 @@ export interface CodeSignVerifyReport {
   /** 是否已通过系统信任校验 */
   systemTrusted: boolean;
 }
+
+// ---------------------------------------------------------------- 在线更新
+
+export type UpdatePhase =
+  | "idle"
+  | "checking"
+  | "upToDate"
+  | "available"
+  | "downloading"
+  | "ready"
+  | "installing"
+  | "error";
+
+export interface UpdateStatus {
+  phase: UpdatePhase;
+  currentVersion: string;
+  /** 远端最新版本，仅在发现更新或下载 / 安装阶段有值 */
+  version: string | null;
+  notes: string | null;
+  publishedAt: string | null;
+  downloaded: number;
+  /** 服务端未返回 Content-Length 时为空 */
+  total: number | null;
+  lastCheck: string | null;
+  nextCheck: string | null;
+  error: string | null;
+}
+
+export interface UpdateConfig {
+  autoCheck: boolean;
+  autoDownload: boolean;
+}

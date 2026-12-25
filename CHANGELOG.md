@@ -4,6 +4,27 @@
 > 从 4.0.0 起，本项目改用 Rust + Tauri 重写。下方 `3.x` 记录属于 Python + tkinter 实现，
 > 该实现已归档到 `legacy/python-v3` 分支，仅保留查阅。
 
+## [4.0.0] — 2026-12-25
+
+> 从本版起结束 `4.0.0-alpha.x` 预发布阶段，转为正式语义化版本维护；历史 alpha 标签与变更记录保留，仅作追溯不再新增维护。
+
+### 新增
+- **在线更新**：接入 `tauri-plugin-updater` 并新增 `src-tauri/src/updater.rs`，由 Rust 侧统一完成版本检查、自动下载、minisign 验签、安装调度与重启确认；桌面端启动 8 秒后自动检查一次、此后每 6 小时一轮，发现新版本且开启自动下载时在后台下载并停在待安装状态，不会在用户操作中强行重启。
+- **更新界面**：「关于」页新增在线更新卡片，展示当前版本与最新版本（同一行两栏）、阶段徽标、下载进度、更新说明与错误信息，并提供检查、重试下载、立即安装并重启以及位于操作行右端的自动检查 / 自动下载开关；顶栏新增更新提示胶囊，发现新版本、下载中、待安装与安装中时出现并可点击跳到「关于」页；偏好持久化到数据根目录 `config/update.json`（`autoCheck` / `autoDownload` 默认开启），支持用环境变量 `QQHU_UPDATE_ENDPOINT` 覆盖下载源。
+- **发布链路**：`tauri.conf.json` 启用 `createUpdaterArtifacts` 并配置更新公钥、GitHub Release `latest.json` 地址、`requireSignedVersion` 与 Windows NSIS `passive` 安装模式；`scripts/sign-release.ps1` 在打包阶段自动读取 `.keys\updater.key` 注入 `TAURI_SIGNING_PRIVATE_KEY`，新增 `scripts/make-update-manifest.ps1` 生成 `latest.json`，`.keys/` 加入 `.gitignore`，README 中英两版补充「在线更新」与发布步骤。
+- **设计文档**：新增 `docs/online-update.md`，完整记录状态机、后台调度与超时、配置与事件、安全模型、发布清单格式、验证证据与已知限制。
+- **测试支撑**：新增 `src-tauri/tests/updater_e2e.rs`（mock 运行时 + 本地 HTTP 更新源）覆盖检查清单、自动下载、验签成功、篡改签名拒绝四条路径，并为 Windows 测试二进制嵌入 Common Controls v6 清单；版本号同步提升到 `4.0.0`。
+
+### 变更
+- **关于页信息精简**：作者与邮箱、QQ 与 QQ 群改为同行两栏展示，官方网站统一为 `https://www.qingqiuhu.com`，移除运行环境展示区以及更新卡片中的检查时间与说明文案。
+- **顶栏语言切换**：移除地球图标与右下角角标，改为在按钮内直接显示「中」/ `EN` 文字图标。
+- **青色主题定稿**：多轮比选后确定主背景、侧栏、顶栏与卡片统一为 `#c5f6fa`，正文用深墨青 `#062e33`、次要文字 `#16525a`、强调色 `#0b6b70`，控件以深青叠加层、深色描边与白色悬停叠加区分层级。
+
+### 实测
+- `cargo test`：工作区 333 通过 / 0 失败 / 3 忽略，其中 `cargo test -p qqhu-app --lib updater::` 5 通过 / 0 失败，`cargo test -p qqhu-app --test updater_e2e` 1 通过 / 0 失败；端到端用例使用项目真实 `tauri.conf.json` 的 updater 配置与测试公钥、本地 HTTP 更新源，覆盖「检查清单 → 自动下载 → 验签成功进入待安装」以及「篡改签名后落入错误态且下载进度清零」两条路径。
+- `pnpm build`：类型检查与 Vite 构建通过；`scripts/make-update-manifest.ps1` 对 `pnpm tauri signer sign --app-version 4.0.0` 签出的测试安装包生成了字段、平台键、下载地址与签名完整的 `latest.json`；浏览器预览下「关于 → 在线更新」卡片与主题配色检查通过。
+- 已知限制：真实 GitHub Release 检查与安装器覆盖重启链路需在 `v4.0.0` 发布后实机验证；当前清单脚本只生成 `windows-x86_64` 平台项，macOS / Linux 自动更新待补充对应产物与平台键；`4.0.0-alpha.20` 及更早版本因旧版没有更新模块，需要手工安装一次 `4.0.0` 后才能走在线更新。
+
 ## [4.0.0-alpha.20] — 2026-12-25
 
 ### 新增

@@ -22,6 +22,7 @@ param(
     [string]$PayloadDir = "target\release",
     [string]$InstallerDir = "target\release\bundle\nsis",
     [string]$Tsa = "http://timestamp.digicert.com,http://timestamp.sectigo.com",
+    [string]$UpdaterKeyPath = ".keys\updater.key",
     [switch]$Build,
     [switch]$Bundle,
     [switch]$AllowNoTimestamp
@@ -30,6 +31,16 @@ param(
 $ErrorActionPreference = "Stop"
 $repo = Split-Path -Parent $PSScriptRoot
 Set-Location $repo
+
+# 在线更新产物签名：tauri bundle 阶段需要 TAURI_SIGNING_PRIVATE_KEY，未显式设置时读取本地密钥文件
+if ([string]::IsNullOrWhiteSpace($env:TAURI_SIGNING_PRIVATE_KEY)) {
+    $keyCandidate = if ([System.IO.Path]::IsPathRooted($UpdaterKeyPath)) { $UpdaterKeyPath } else { Join-Path $repo $UpdaterKeyPath }
+    if (-not (Test-Path $keyCandidate)) {
+        throw "未设置 TAURI_SIGNING_PRIVATE_KEY，且未找到更新签名私钥：$keyCandidate；请先执行 pnpm tauri signer generate -w .keys\updater.key 生成密钥。"
+    }
+    $env:TAURI_SIGNING_PRIVATE_KEY = (Resolve-Path $keyCandidate).Path
+    Write-Host "==> 使用更新签名私钥：$keyCandidate" -ForegroundColor DarkGray
+}
 
 function Find-Cli {
     $candidates = @(

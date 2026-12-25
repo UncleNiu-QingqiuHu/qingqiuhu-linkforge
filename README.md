@@ -37,6 +37,7 @@ Windows / macOS / Linux 桌面网络工作台，Rust + Tauri 2 + React 实现。
 | 明 / 暗 / 青三主题 | 已完成 |
 | 中英双语界面 | 已完成 |
 | 系统托盘常驻（关闭隐藏 / 托盘唤回） | 已完成 |
+| 在线更新（检查 / 自动下载 / 验签 / 安装并重启） | 已完成 |
 | 关于 / 许可 | 已完成 |
 | 带宽测试 | 待定（需对端配合，暂不纳入） |
 
@@ -79,6 +80,27 @@ cargo test        # 跑 Rust 单测
   并在目标目录留下 `MIGRATED.txt` 说明来源。原目录不删除，确认无误后可自行清理。
 - `QQHU_DATA_DIR` 环境变量可强制指定数据根目录（测试与特殊部署用）。
 
+## 在线更新
+
+应用内置基于 Tauri 官方 updater 插件的在线更新能力，由 Rust 侧统一完成版本检查、安装包下载、minisign 签名校验与安装调度，前端只在「关于」页展示状态并提供确认入口；完整方案、状态机、配置与发布清单见 [docs/online-update.md](docs/online-update.md)。
+
+- **检查**：桌面端启动后延迟 8 秒自动检查一次，此后每 6 小时检查一轮；也可在「关于 → 在线更新」手动触发，单次检查 20 秒超时。
+- **自动下载**：默认在发现新版本后后台下载并验签，进度通过 `update-status` 事件同步到「关于」页与顶栏提示；下载完成后停在「待安装」，不会在用户操作中强行重启。
+- **安装**：用户点击「立即安装并重启」后才调用安装器，Windows 上以 NSIS passive 模式覆盖安装并在完成后自动拉起应用，macOS / Linux 安装后由应用自行重启。
+- **偏好**：`autoCheck` 与 `autoDownload` 默认均为 `true`，保存在数据根目录的 `config/update.json`，可在「关于 → 在线更新」直接切换。
+- **下载源**：默认读取 GitHub Release 最新版的 `latest.json`，可用环境变量 `QQHU_UPDATE_ENDPOINT` 临时覆盖为内网镜像或灰度地址（仅接受 HTTPS）。
+
+### 发布带更新的版本
+
+更新清单与安装包必须由同一把 minisign 密钥配对，公钥已写入 `src-tauri/tauri.conf.json` 的 `plugins.updater.pubkey`，私钥只保存在本机 `.keys/updater.key`（已在 `.gitignore` 中排除），**请立即把该私钥备份到密码管理器或 CI Secret，丢失后将无法给已安装的用户推送更新**；本机这份是联调生成的无密码密钥，正式发布前建议用 `pnpm tauri signer generate -w .keys/updater.key` 交互设置口令重新生成、同步替换 `pubkey`，并在发布环境同时配置 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`。
+
+1. 同步提升 `Cargo.toml`、`package.json`、`src-tauri/tauri.conf.json` 的版本号并更新 `CHANGELOG.md`。
+2. 执行 `pwsh scripts/sign-release.ps1 -StoreDir <证书库目录> -IdentityId <签名身份> -Build -Bundle`，脚本在未设置 `TAURI_SIGNING_PRIVATE_KEY` 时自动读取 `.keys\updater.key`，按「签载荷 → 打 NSIS 包并产出 `.exe.sig` → 签安装包」的顺序执行。
+3. 执行 `pwsh scripts/make-update-manifest.ps1 -Notes "<更新说明>"`，在 `target\release\bundle\latest.json` 生成清单，版本号取自 `tauri.conf.json`，下载地址指向 `v<版本>` 标签。
+4. 用 `gh release create v<版本> <安装包> <安装包>.sig latest.json --latest`（已有 Release 时改用 `gh release upload ... --clobber`）发布；**不要勾选「Set as a pre-release」**，否则 GitHub 的 `releases/latest` 不会指向该版本，客户端将检查不到更新。
+
+已知限制：当前清单脚本只生成 `windows-x86_64` 平台项，macOS 与 Linux 的自动更新需要按 `.app.tar.gz` / `.AppImage` 产物补齐对应平台键；首个带更新功能的版本需要用户手工安装一次，之后才能走在线更新。
+
 ## 目录结构
 
 ```text
@@ -107,8 +129,7 @@ cargo test        # 跑 Rust 单测
 
 ## 版本约定
 
-采用 `4.0.0-alpha.x` 序列：表示「下一代重写」，与已归档的 Python 版 `v3.x` 明确区分。
-每完成一个功能打一个 tag（如 `v4.0.0-alpha.2`），功能齐备可替换旧版时发布 `v4.0.0`。
+`4.0.0` 起结束 `4.0.0-alpha.x` 预发布阶段，转为正式语义化版本维护：修复递增修订号（如 `4.0.1`）、兼容性新功能递增次版本号（如 `4.1.0`）、不兼容变更递增主版本号（如 `5.0.0`）；历史 alpha 标签与变更记录保留，仅作追溯不再新增维护。
 
 版本号唯一来源是 `Cargo.toml` 的 `[workspace.package].version`；
 `src-tauri/tauri.conf.json` 与 `package.json` 的 version 必须同步，打包元信息读取这两处。
@@ -174,7 +195,7 @@ ICMP 走二层，内核必须先解析 MAC 才能发包，探活完成后邻居�
 - [x] `AppPaths`：跨平台可写目录解析（mac/Linux 不能写 app 包内部）
 - [ ] CI 三平台矩阵（windows / macos / ubuntu 跑 `cargo check` + `cargo test`）
 - [x] 数字签名（证书身份 / 时间戳 / 批量签名 / 验签，见 [docs/code-signing.md](docs/code-signing.md)）
-- [ ] 自动更新链路
+- [x] 自动更新链路（见「在线更新」）
 - [ ] `qqhu-cli`：报告对拍与批量诊断入口
 
 ## 许可证

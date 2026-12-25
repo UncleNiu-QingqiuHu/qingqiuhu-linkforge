@@ -15,7 +15,8 @@ import AcmeCert from "./modules/AcmeCert";
 import CodeSign from "./modules/CodeSign";
 import About from "./modules/About";
 import License from "./modules/License";
-import { t, setLang, useLang } from "./lib/i18n";
+import { t, tf, setLang, useLang } from "./lib/i18n";
+import { downloadPercent, useUpdaterStatus } from "./lib/updater";
 import { THEMES, applyTheme, loadTheme } from "./lib/theme";
 import type { Theme } from "./lib/theme";
 
@@ -93,6 +94,7 @@ export default function App() {
   const [theme, setTheme] = useState<Theme>(() => loadTheme());
   // 订阅语言：切换语言时整棵树重渲染，所有 t() 重新取词
   const lang = useLang();
+  const [update] = useUpdaterStatus();
 
   useEffect(() => {
     applyTheme(theme);
@@ -140,6 +142,22 @@ export default function App() {
   };
   const activeLabel = t(modules.find((m) => m.key === active)?.label ?? view.title);
 
+  // 顶栏更新提示：发现新版本、下载中、已就绪与安装中才出现，点击跳到「关于」查看详情。
+  const updateNotice = (() => {
+    if (update.phase === "available" && update.version) {
+      return tf("发现新版本 v{0}", update.version);
+    }
+    if (update.phase === "downloading") {
+      const pct = downloadPercent(update);
+      return pct !== null ? tf("正在下载更新 {0}%", pct) : t("正在下载更新");
+    }
+    if (update.phase === "ready" && update.version) {
+      return tf("新版本 v{0} 已就绪", update.version);
+    }
+    if (update.phase === "installing") return t("正在安装更新");
+    return "";
+  })();
+
   return (
     <div className={`app${aiOpen ? "" : " ai-collapsed"}`}>
       <Sidebar info={info} modules={modules} active={active} onSelect={setActive} />
@@ -151,6 +169,22 @@ export default function App() {
             <p>{t(view.desc)}</p>
           </div>
           <div className="topbar-tools">
+            {updateNotice && (
+              <button
+                type="button"
+                className={`update-pill ${update.phase}`}
+                title={t("查看更新详情")}
+                aria-label={updateNotice}
+                onClick={() => setActive("about")}
+              >
+                {update.phase === "downloading" || update.phase === "installing" ? (
+                  <span className="spin" />
+                ) : (
+                  <span className="update-dot" aria-hidden="true" />
+                )}
+                <span>{updateNotice}</span>
+              </button>
+            )}
             <button
               type="button"
               className="tool-icon"
@@ -167,10 +201,7 @@ export default function App() {
               aria-label={`${t("语言")} · ${lang === "zh" ? t("简体中文") : t("英文")}`}
               onClick={() => setLang(lang === "zh" ? "en" : "zh")}
             >
-              <GlobeIcon />
-              <span className="tool-badge" aria-hidden="true">
-                {lang === "zh" ? "中" : "EN"}
-              </span>
+              <span aria-hidden="true">{lang === "zh" ? "中" : "EN"}</span>
             </button>
             {!isTauri && <span className="badge warn">{t("浏览器预览")}</span>}
           </div>
@@ -215,26 +246,6 @@ function ThemeIcon({ id }: { id: Theme }) {
     <svg {...common}>
       <path d="M5 19c0-7 4.5-12 14-13-1 9.5-6 14-13 14H5z" />
       <path d="M5 19c3-4.5 6.5-7.5 11-9.5" />
-    </svg>
-  );
-}
-
-/** 语言图标：地球经纬线。 */
-function GlobeIcon() {
-  return (
-    <svg
-      width={15}
-      height={15}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.7}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <circle cx="12" cy="12" r="9" />
-      <path d="M3 12h18M12 3c2.6 2.5 4 5.5 4 9s-1.4 6.5-4 9c-2.6-2.5-4-5.5-4-9s1.4-6.5 4-9z" />
     </svg>
   );
 }
