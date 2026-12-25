@@ -50,10 +50,11 @@
 
 ## 5. 批量签名与发布链路
 
-- 正确顺序：构建 → 签 `target/release` 下自家 exe / dll（跳过第三方已签）→ 打包 NSIS → 签安装包本身。安装包签名不会传递给安装后的文件，因此必须先在打包前签载荷。
+- 正确顺序：构建 → 写入 bundle 类型标记（`__TAURI_BUNDLE_TYPE_VAR_UNK` → `__TAURI_BUNDLE_TYPE_VAR_NSS`）→ 签 `target/release` 下自家 exe / dll（跳过第三方已签）→ `pnpm tauri bundle --bundles nsis --no-binary-patching` 打包 → 签安装包 → 重算 updater `.sig`。Tauri 打包阶段默认会就地改写主程序的 bundle 类型标记，若发生在签名之后会让 Authenticode 摘要立刻失配，因此必须先写入标记，并在打包阶段禁止再次改写；安装包签名不会传递给安装后的文件，必须先签载荷；安装包经 Authenticode 签名后内容变化，所以最后还要用 `pnpm tauri signer sign` 重算更新器签名。
 - 批量规则：支持多选文件与目录递归，按扩展名过滤（`.exe`、`.dll`，以及 NSIS 安装包 `.exe`）；并发 2–4，每个文件独立请求时间戳；单文件失败不中断批次；被占用 / 只读文件明确报错且不改动原件。
 - 结果留痕：每批输出 manifest JSON（路径、签名前后 SHA-256、证书指纹、时间戳时间、TSA、结果），界面逐行展示并支持导出。
-- 发布集成：提供 `qqhu-codesign` 命令行子命令，通过 Tauri `bundle.windows.signCommand` 接入打包链，签名身份由环境变量提供，不在仓库中保存任何私钥或口令。
+- 发布集成：`scripts/sign-release.ps1` 调用 `qqhu-codesign` 命令行按上述顺序完成「构建 `--no-bundle` → 写 bundle 标记 → 签载荷 → `tauri bundle --no-binary-patching` → 签安装包 → `tauri signer sign` 刷新 `.sig`」；签名身份从本机证书库读取（默认 `%LOCALAPPDATA%\QingqiuhuNetworkWorkbench\codesign`），不在仓库中保存任何私钥或口令。
+- 根证书分发：`qqhu-codesign ca export` 导出的根证书（随 Release 提供的 `QingqiuhuCodeSignRootCA.cer`）需通过 GPO 部署到域内机器的「受信任的根证书颁发机构」；未部署前 Windows 验签会报 `CERT_E_UNTRUSTEDROOT`，签名链停在自签根证书而无法显示发布者。
 
 ## 6. 实施阶段
 

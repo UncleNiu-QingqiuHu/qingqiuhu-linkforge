@@ -4,6 +4,19 @@
 > 从 4.0.0 起，本项目改用 Rust + Tauri 重写。下方 `3.x` 记录属于 Python + tkinter 实现，
 > 该实现已归档到 `legacy/python-v3` 分支，仅保留查阅。
 
+## [4.0.2] — 2026-12-25
+
+### 新增
+- **Windows Authenticode 代码签名**：使用本机证书库中的根 CA「Qingqiuhu Digital Signature Root CA」签发代码签名身份「Qingqiuhu Linkforge」（RSA-2048，Code Signing EKU），对安装包 `qingqiuhu-linkforge_4.0.2_x64-setup.exe` 及安装后的主程序 `qingqiuhu-linkforge.exe` 签名并附加 RFC 3161 时间戳；同时导出配套根证书 `QingqiuhuCodeSignRootCA.cer` 随 Release 分发，域内通过 GPO 部署到受信任根后显示发布者。
+
+### 修复
+- **修正签名顺序**：Tauri 打包阶段会就地改写主程序的 bundle 类型标记（`__TAURI_BUNDLE_TYPE_VAR_UNK` → `__TAURI_BUNDLE_TYPE_VAR_NSS`），先签名再打包会让安装包内 exe 的 Authenticode 摘要立即失配。`scripts/sign-release.ps1` 调整为「构建 `--no-bundle` → 写入 bundle 标记 → 签载荷 → `tauri bundle --bundles nsis --no-binary-patching` → 签安装包 → `pnpm tauri signer sign` 刷新 `.sig`」，并同步修正 README 中英文版、`docs/code-signing.md` 与 `docs/online-update.md` 的发布步骤说明。
+
+### 实测
+- 从安装包中解出 `qingqiuhu-linkforge.exe` 与 `target/release/qingqiuhu-linkforge.exe` 逐字节一致（SHA-256 `a152c53a907a624ed637d333c06d755032d457efe33f0b24c9e6eaa186123c27`），安装包 SHA-256 `eee00ab5009e486e660556aead538389a9fc4385554589b49d78df972da9e65c`；`qqhu-codesign verify` 与 `Get-AuthenticodeSignature` 均识别到签名者 `CN=Qingqiuhu Linkforge`、指纹及 DigiCert 时间戳，当前仅因根证书未在系统信任库中而报 `CERT_E_UNTRUSTEDROOT`。
+- 重签后的安装包已重新生成 Tauri updater `.sig`（452 字节）与 `latest.json`，清单签名与 `.sig` 内容一致。
+- `cargo test`：工作区 333 通过 / 0 失败 / 3 忽略；`pnpm build` 通过。
+
 ## [4.0.1] — 2026-12-25
 
 ### 修复

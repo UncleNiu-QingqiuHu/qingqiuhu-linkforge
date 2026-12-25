@@ -95,9 +95,11 @@ cargo test        # 跑 Rust 单测
 更新清单与安装包必须由同一把 minisign 密钥配对，公钥已写入 `src-tauri/tauri.conf.json` 的 `plugins.updater.pubkey`，私钥只保存在本机 `.keys/updater.key`（已在 `.gitignore` 中排除），**请立即把该私钥备份到密码管理器或 CI Secret，丢失后将无法给已安装的用户推送更新**；本机这份是联调生成的无密码密钥，正式发布前建议用 `pnpm tauri signer generate -w .keys/updater.key` 交互设置口令重新生成、同步替换 `pubkey`，并在发布环境同时配置 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`。
 
 1. 同步提升 `Cargo.toml`、`package.json`、`src-tauri/tauri.conf.json` 的版本号并更新 `CHANGELOG.md`。
-2. 执行 `pwsh scripts/sign-release.ps1 -StoreDir <证书库目录> -IdentityId <签名身份> -Build -Bundle`，脚本在未设置 `TAURI_SIGNING_PRIVATE_KEY` 时自动读取 `.keys\updater.key`，按「签载荷 → 打 NSIS 包并产出 `.exe.sig` → 签安装包」的顺序执行。
+2. 执行 `pwsh scripts/sign-release.ps1 -StoreDir <证书库目录> -IdentityId <签名身份> -Build -Bundle`，脚本在未设置 `TAURI_SIGNING_PRIVATE_KEY` 时自动读取 `.keys\updater.key`，按「构建 `--no-bundle` → 写 bundle 类型标记 → 签载荷 → `tauri bundle --no-binary-patching` → 签安装包 → 重签更新器 `.sig`」的顺序执行（Tauri 打包阶段默认会改写主程序的 bundle 标记并使签名失效，脚本已把标记前置到签名之前）。
 3. 执行 `pwsh scripts/make-update-manifest.ps1 -Notes "<更新说明>"`，在 `target\release\bundle\latest.json` 生成清单，版本号取自 `tauri.conf.json`，下载地址指向 `v<版本>` 标签。
-4. 用 `gh release create v<版本> <安装包> <安装包>.sig latest.json --latest`（已有 Release 时改用 `gh release upload ... --clobber`）发布；**不要勾选「Set as a pre-release」**，否则 GitHub 的 `releases/latest` 不会指向该版本，客户端将检查不到更新。
+4. 用 `gh release create v<版本> <安装包> <安装包>.sig latest.json QingqiuhuCodeSignRootCA.cer --latest`（已有 Release 时改用 `gh release upload ... --clobber`）发布；**不要勾选「Set as a pre-release」**，否则 GitHub 的 `releases/latest` 不会指向该版本，客户端将检查不到更新。
+
+发布产物使用本机证书库中 `Qingqiuhu Linkforge` 代码签名身份签出的 Authenticode 签名；`QingqiuhuCodeSignRootCA.cer` 是配套根证书（`pnpm` 构建脚本可导出，`ca export`），域内机器需通过 GPO 把它部署到「受信任的根证书颁发机构」后，UAC 与资源管理器才会显示发布者 `Qingqiuhu Linkforge`，未部署时 Windows 报告根证书不受信任（`CERT_E_UNTRUSTEDROOT`）。
 
 已知限制：当前清单脚本只生成 `windows-x86_64` 平台项，macOS 与 Linux 的自动更新需要按 `.app.tar.gz` / `.AppImage` 产物补齐对应平台键；首个带更新功能的版本需要用户手工安装一次，之后才能走在线更新。
 

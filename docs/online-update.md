@@ -1,14 +1,14 @@
 # 在线更新（自动检查 / 自动下载 / 验签 / 安装重启）设计
 
 > 状态：已落地并通过本地回归（2026-12-25）
-> 适用版本：4.0.1 起（4.0.0 已具备更新能力，4.0.1 起统一产品与安装包命名）
+> 适用版本：4.0.0 起（4.0.1 起统一产品与安装包命名，4.0.2 起安装包与主程序 exe 增加 Windows Authenticode 代码签名）
 > 关联代码：`src-tauri/src/updater.rs`、`src/components/UpdaterCard.tsx`、`scripts/make-update-manifest.ps1`
 
 ## 1. 背景与目标
 
 青丘湖Linkforge 采用 Tauri 2 打包分发，自 `4.0.0` 起按正式语义化版本发布，需要一条不依赖用户手工下载安装包的更新链路。方案基于官方 `tauri-plugin-updater 2.14.1` 实现，版本清单、安装包下载、minisign 签名校验与安装调度全部放在 Rust 侧，前端只在「关于」页展示状态并提供确认入口，避免把签名校验或安装器调用逻辑暴露到 WebView 层。目标拆分为四件事：启动后自动检查并可定时复查、发现新版本后默认后台自动下载并验签、安装前必须由用户确认以避免打断正在进行的操作、发布侧有可复现的签名与清单生成脚本。
 
-边界明确如下：本功能不实现增量更新与灰度分流服务端，不替代 Windows Authenticode 安装包签名（后者由 `docs/code-signing.md` 的签名链路负责），也不在应用运行期间做静默强制重启；macOS 与 Linux 的自动更新代码路径已实现，但当前清单生成脚本只产出 `windows-x86_64` 平台项，跨平台产物与平台键需要后续按 `.app.tar.gz` / `.AppImage` 补齐。
+边界明确如下：本功能不实现增量更新与灰度分流服务端，安装包与主程序 exe 的 Windows Authenticode 签名由 `docs/code-signing.md` 与 `scripts/sign-release.ps1` 负责（与 updater 的 minisign 签名相互独立），也不在应用运行期间做静默强制重启；macOS 与 Linux 的自动更新代码路径已实现，但当前清单生成脚本只产出 `windows-x86_64` 平台项，跨平台产物与平台键需要后续按 `.app.tar.gz` / `.AppImage` 补齐。
 
 ## 2. 总体结构
 
