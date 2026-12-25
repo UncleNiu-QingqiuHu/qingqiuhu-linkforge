@@ -5,7 +5,7 @@
  */
 export const EN: Record<string, string> = {
   // ---------------------------------------------------------------- 通用与框架
-  "青丘湖 Linkforge": "Qingqiuhu Linkforge",
+  "青丘湖Linkforge": "qingqiuhu-linkforge",
   "网络诊断": "Network Diagnostics",
   "路径追踪": "Route Trace",
   "子网计算": "Subnet Calculator",

@@ -598,7 +598,7 @@ mod tests {
     fn leaf_spec(ca_id: &str) -> IdentitySpec {
         IdentitySpec {
             ca_id: Some(ca_id.into()),
-            common_name: "青丘湖 Linkforge 数字签名".into(),
+            common_name: "青丘湖Linkforge 数字签名".into(),
             organization: Some("Qingqiuhu".into()),
             organizational_unit: None,
             country: Some("CN".into()),

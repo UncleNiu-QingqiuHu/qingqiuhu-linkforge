@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "青丘湖网络工作台 —— Tauri 桌面应用层"
+description = "青丘湖Linkforge —— Tauri 桌面应用层"
 
 [lib]
 name = "qqhu_app_lib"

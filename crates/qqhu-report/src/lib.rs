@@ -1,4 +1,4 @@
-//! 青丘湖网络工作台 —— 报告层。
+//! 青丘湖Linkforge —— 报告层。
 //!
 //! - [`markdown`]：把 `DiagnosticReport` 渲染为可直接归档的 Markdown 技术报告
 //! - [`history`]：同目标历史索引与本次/上次对比

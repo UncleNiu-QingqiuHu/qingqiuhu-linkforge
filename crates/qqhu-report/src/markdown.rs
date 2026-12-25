@@ -156,7 +156,7 @@ pub fn render_report(report: &DiagnosticReport, compare: Option<&HistoryCompare>
 
     md.push_str("---\n\n");
     md.push_str(&format!(
-        "本报告由青丘湖 Linkforge v{} 生成于 {}。所有探测均为本机原生实现，未调用系统 ping/tcping。\n",
+        "本报告由青丘湖Linkforge v{} 生成于 {}。所有探测均为本机原生实现，未调用系统 ping/tcping。\n",
         report.meta.app_version,
         fmt_dt(Utc::now())
     ));

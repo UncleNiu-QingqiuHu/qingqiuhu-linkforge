@@ -191,7 +191,7 @@ textarea {
   white-space: nowrap;
 }
 
-/* 标题下方一行：QINGQIUHU + 系统平台胶囊 */
+/* 标题下方一行：qingqiuhu-linkforge + 系统平台胶囊 */
 .brand-meta {
   display: flex;
   align-items: center;
@@ -204,7 +204,6 @@ textarea {
   font-size: 11px;
   color: var(--text-faint);
   letter-spacing: 0.4px;
-  text-transform: uppercase;
 }
 
 /* 品牌区的系统胶囊更紧凑一点，避免在窄侧栏里折行 */

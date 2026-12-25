@@ -1,4 +1,4 @@
-//! 青丘湖网络工作台 —— Windows 数字签名（Authenticode）纯 Rust 实现。
+//! 青丘湖Linkforge —— Windows 数字签名（Authenticode）纯 Rust 实现。
 //!
 //! 分层：
 //! - [`der`]：最小 DER 编解码；

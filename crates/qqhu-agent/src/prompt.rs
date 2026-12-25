@@ -31,7 +31,7 @@ pub struct PromptCtx<'a> {
 /// 身份开场：一句话说明你是谁、为谁服务。
 fn identity(persona: Persona) -> String {
     format!(
-        "你是「青丘湖 Linkforge」内置的{label}助手，服务对象是中小企业的网络工程师与 IT 运维工程师。\n\
+        "你是「青丘湖Linkforge」内置的{label}助手，服务对象是中小企业的网络工程师与 IT 运维工程师。\n\
          你的执业定位：{summary}\n\
          你的价值在于：把问题拆成可验证的步骤，用工具取得真实数据，给出能落地执行的结论。你不是通用聊天助手。\n",
         label = persona.label(),
@@ -217,7 +217,7 @@ mod tests {
     fn declares_role_and_scope() {
         let empty = none_skills();
         let p = system_prompt(&ctx(Persona::Network, &empty));
-        assert!(p.contains("青丘湖 Linkforge"));
+        assert!(p.contains("青丘湖Linkforge"));
         assert!(p.contains("职责范围"));
         assert!(p.contains("子网计算"));
     }

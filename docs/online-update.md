@@ -1,12 +1,12 @@
 # 在线更新（自动检查 / 自动下载 / 验签 / 安装重启）设计
 
 > 状态：已落地并通过本地回归（2026-12-25）
-> 适用版本：4.0.0 起
+> 适用版本：4.0.1 起（4.0.0 已具备更新能力，4.0.1 起统一产品与安装包命名）
 > 关联代码：`src-tauri/src/updater.rs`、`src/components/UpdaterCard.tsx`、`scripts/make-update-manifest.ps1`
 
 ## 1. 背景与目标
 
-Linkforge 采用 Tauri 2 打包分发，自 `4.0.0` 起按正式语义化版本发布，需要一条不依赖用户手工下载安装包的更新链路。方案基于官方 `tauri-plugin-updater 2.14.1` 实现，版本清单、安装包下载、minisign 签名校验与安装调度全部放在 Rust 侧，前端只在「关于」页展示状态并提供确认入口，避免把签名校验或安装器调用逻辑暴露到 WebView 层。目标拆分为四件事：启动后自动检查并可定时复查、发现新版本后默认后台自动下载并验签、安装前必须由用户确认以避免打断正在进行的操作、发布侧有可复现的签名与清单生成脚本。
+青丘湖Linkforge 采用 Tauri 2 打包分发，自 `4.0.0` 起按正式语义化版本发布，需要一条不依赖用户手工下载安装包的更新链路。方案基于官方 `tauri-plugin-updater 2.14.1` 实现，版本清单、安装包下载、minisign 签名校验与安装调度全部放在 Rust 侧，前端只在「关于」页展示状态并提供确认入口，避免把签名校验或安装器调用逻辑暴露到 WebView 层。目标拆分为四件事：启动后自动检查并可定时复查、发现新版本后默认后台自动下载并验签、安装前必须由用户确认以避免打断正在进行的操作、发布侧有可复现的签名与清单生成脚本。
 
 边界明确如下：本功能不实现增量更新与灰度分流服务端，不替代 Windows Authenticode 安装包签名（后者由 `docs/code-signing.md` 的签名链路负责），也不在应用运行期间做静默强制重启；macOS 与 Linux 的自动更新代码路径已实现，但当前清单生成脚本只产出 `windows-x86_64` 平台项，跨平台产物与平台键需要后续按 `.app.tar.gz` / `.AppImage` 补齐。
 
@@ -84,13 +84,13 @@ Tauri 配置的核心项为：`plugins.updater.pubkey` 写入 minisign 公钥，
 
 ```json
 {
-  "version": "4.0.0",
+  "version": "4.0.1",
   "notes": "新增在线更新功能",
   "pub_date": "2026-12-25T12:00:00Z",
   "platforms": {
     "windows-x86_64": {
       "signature": "<安装包 .sig 文件内容>",
-      "url": "https://github.com/UncleNiu-QingqiuHu/qingqiuhu-linkforge/releases/download/v4.0.0/QingqiuhuWorkbench_4.0.0_x64-setup.exe"
+      "url": "https://github.com/UncleNiu-QingqiuHu/qingqiuhu-linkforge/releases/download/v4.0.1/qingqiuhu-linkforge_4.0.1_x64-setup.exe"
     }
   }
 }
@@ -98,6 +98,6 @@ Tauri 配置的核心项为：`plugins.updater.pubkey` 写入 minisign 公钥，
 
 ## 9. 验证证据与已知限制
 
-已完成的自动化验证包括：`cargo test` 工作区 **333 通过 / 0 失败 / 3 忽略**，其中 `updater` 模块单测 5 项覆盖默认配置、camelCase 序列化与状态序列化等；`cargo test -p qqhu-app --test updater_e2e` **1 通过 / 0 失败**，该测试使用项目真实 `tauri.conf.json` 的更新配置、固定测试公钥与本地 HTTP 更新源，覆盖「检查清单 → 自动下载 → 验签成功进入待安装」以及「篡改签名后进入错误状态且下载进度清零」两条路径；`pnpm build` 类型检查与前端构建通过；`scripts/make-update-manifest.ps1` 已对 `pnpm tauri signer sign --app-version 4.0.0` 签出的测试安装包实际运行，逐项校验了 `version`、`platforms.windows-x86_64.signature`、`url` 与 `pub_date` 字段。
+已完成的自动化验证包括：`cargo test` 工作区 **333 通过 / 0 失败 / 3 忽略**，其中 `updater` 模块单测 5 项覆盖默认配置、camelCase 序列化与状态序列化等；`cargo test -p qqhu-app --test updater_e2e` **1 通过 / 0 失败**，该测试使用项目真实 `tauri.conf.json` 的更新配置、固定测试公钥与本地 HTTP 更新源，覆盖「检查清单 → 自动下载 → 验签成功进入待安装」以及「篡改签名后进入错误状态且下载进度清零」两条路径；`pnpm build` 类型检查与前端构建通过；`scripts/make-update-manifest.ps1` 已对 `pnpm tauri signer sign --app-version 4.0.1` 签出的测试安装包实际运行，逐项校验了 `version`、`platforms.windows-x86_64.signature`、`url` 与 `pub_date` 字段。
 
-尚未完成实机验证的部分需要发布后补证：真实 GitHub Release 的在线检查与安装包覆盖重启链路需在 `v4.0.0` 正式发布后实机验证；`4.0.0-alpha.20` 及更早版本没有更新模块，存量用户需要手工安装一次 `4.0.0` 后才能进入在线更新链路；清单脚本目前只生成 `windows-x86_64` 平台项，macOS 与 Linux 需要按 `.app.tar.gz` 与 `.AppImage` 产物补齐对应平台键并逐个签名。
+尚未完成实机验证的部分需要发布后补证：真实 GitHub Release 的在线检查与安装包覆盖重启链路需在发布后实机验证；`4.0.0-alpha.20` 及更早版本没有更新模块，存量用户需要手工安装一次 `4.0.1` 后才能进入在线更新链路；清单脚本目前只生成 `windows-x86_64` 平台项，macOS 与 Linux 需要按 `.app.tar.gz` 与 `.AppImage` 产物补齐对应平台键并逐个签名。

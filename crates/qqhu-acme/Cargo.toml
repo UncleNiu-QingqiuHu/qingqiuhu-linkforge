@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "青丘湖网络工作台 —— ACME 证书签发（Let's Encrypt DNS-01）"
+description = "青丘湖Linkforge —— ACME 证书签发（Let's Encrypt DNS-01）"
 
 [dependencies]
 serde = { workspace = true }

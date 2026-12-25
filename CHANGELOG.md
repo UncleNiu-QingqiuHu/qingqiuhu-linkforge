@@ -4,6 +4,16 @@
 > 从 4.0.0 起，本项目改用 Rust + Tauri 重写。下方 `3.x` 记录属于 Python + tkinter 实现，
 > 该实现已归档到 `legacy/python-v3` 分支，仅保留查阅。
 
+## [4.0.1] — 2026-12-25
+
+### 修复
+- **统一产品命名**：中文名称统一为「青丘湖Linkforge」，英文名称与包名统一为 `qingqiuhu-linkforge`；Tauri `productName` 与 `mainBinaryName`、窗口标题、托盘提示、侧栏标题与副标题、关于页、Agent 提示词、报告页脚、安装包与主程序文件名、README 及文档同步更新，侧栏副标题文字改为 `qingqiuhu-linkforge` 并去掉强制大写。内部 crate 名（`qqhu-*`）、数据目录 `QingqiuhuNetworkWorkbench` 与 Tauri identifier `net.qingqiuhu.workbench` 保持原值，避免既有用户数据、凭据与升级路径失效。
+- **修复安装包图标**：在 `src-tauri/tauri.conf.json` 的 `bundle.windows.nsis` 中显式配置 `installerIcon` 与 `uninstallerIcon` 指向 `icons/icon.ico`，修复 NSIS 安装包与卸载程序沿用默认蓝色下载箭头图标的问题，使安装包、主程序、窗口、托盘与关于页统一使用盾牌网络拓扑图标。
+
+### 实测
+- `cargo test`：工作区 333 通过 / 0 失败 / 3 忽略，其中 `updater` 单测 5 项与 `updater_e2e` 1 项均通过，`generate_context!` 校验更新后的 `tauri.conf.json` 配置合法。
+- `pnpm build`：类型检查与 Vite 构建通过。
+
 ## [4.0.0] — 2026-12-25
 
 > 从本版起结束 `4.0.0-alpha.x` 预发布阶段，转为正式语义化版本维护；历史 alpha 标签与变更记录保留，仅作追溯不再新增维护。
@@ -48,7 +58,7 @@
 ## [4.0.0-alpha.19] — 2026-12-25
 
 ### 新增
-- **品牌更名为「青丘湖 Linkforge」并更换图标**：窗口标题、关于页、导出报告页脚、Agent 提示词与 README 同步改名；
+- **品牌更名为「青丘湖Linkforge」并更换图标**：窗口标题、关于页、导出报告页脚、Agent 提示词与 README 同步改名；
   新图标为透明底双色青色盾牌（主色 `#007175`）内嵌白色网络拓扑，以 `public/logo.svg` 为唯一来源经
   `tauri icon` 生成桌面 5 件套；`build.rs` 为图标文件增加 `rerun-if-changed`，修复换图标后标题栏不更新的问题。
 - **明 / 暗 / 青三主题**：`styles.css` 颜色全部令牌化并按 `data-theme` 切换，主题落盘持久化；
@@ -69,7 +79,7 @@
 - 基础字号 13 → 14px，其余字号按比例整体上调（12→13、11→12、10→11、15→16 等），TSX 内联 11px 同步为 12px；
   侧栏 216→236px、右侧 AI 栏 372→392px。
 - 默认窗口尺寸由 1500×940 调整为原 80% 即 1200×752；默认落地页改为「网络诊断」，右侧 AI 面板默认收起。
-- 侧栏副标题 LINKFORGE 改为 QINGQIUHU，原顶栏系统平台胶囊移至副标题后。
+- 侧栏副标题文字改为 `qingqiuhu-linkforge`，原顶栏系统平台胶囊移至副标题后。
 - IP 扫描默认范围固定为 `192.168.1.0/24`（不再从本机网卡自动推断）；关于页邮箱改为 `bob@qingqiuhu.com`，
   代码仓库改为 `qingqiuhu-linkforge`。
 
@@ -564,7 +574,7 @@
 
 ### 变更
 - 仓库主线切换：`main` 现为 Rust 实现；Python 实现归档至 `legacy/python-v3`。
-- 项目更名为「青丘湖网络工作台」。
+- 项目更名为「青丘湖Linkforge」。
 
 ### 已知限制
 - 网络诊断、IP/MAC 扫描、SSL 证书、AI 接入尚未实现。

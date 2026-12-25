@@ -6,7 +6,7 @@
 
 ## 1. 背景与定位
 
-青丘湖 Linkforge 面向 Windows / macOS / Linux 提供网络工作台能力，自身发布包含 NSIS 安装包与主程序 exe；同时企业内部也存在给自研 exe / dll 批量签名的需求。本功能为 Linkforge 增加独立的「数字签名」模块，同时服务内部分发与对外发版两类场景：
+青丘湖Linkforge 面向 Windows / macOS / Linux 提供网络工作台能力，自身发布包含 NSIS 安装包与主程序 exe；同时企业内部也存在给自研 exe / dll 批量签名的需求。本功能为 Linkforge 增加独立的「数字签名」模块，同时服务内部分发与对外发版两类场景：
 
 - 内部分发：使用工具自签的根 CA 与数字签名叶证书，通过域内 GPO 将根证书部署到"受信任的根证书颁发机构"，域内机器显示发布者可信，UAC 显示发布者名称。
 - 对外发版：自签证书无法消除公网 SmartScreen 警告（没有公信链与声誉积累），因此签名引擎必须支持导入 PFX 公网证书（含中间证书链），将来换成 OV / EV 证书时只需更换签名身份，不改动签名代码。
@@ -101,7 +101,7 @@
 ```bash
 # 建根 CA、签发数字签名证书、导出根证书（.cer 用于 GPO 部署）
 qqhu-codesign ca create --store <证书库目录> --cn "Qingqiuhu Digital Signature Root CA" --org Qingqiuhu
-qqhu-codesign cert issue --store <证书库目录> --ca <ca-id> --cn "Qingqiuhu Linkforge Digital Signature"
+qqhu-codesign cert issue --store <证书库目录> --ca <ca-id> --cn "qingqiuhu-linkforge Digital Signature"
 qqhu-codesign ca export --store <证书库目录> --id <ca-id> --out root.cer
 
 # 批量签名（带时间戳，默认跳过第三方已签文件）

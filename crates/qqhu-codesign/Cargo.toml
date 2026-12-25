@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "青丘湖网络工作台 —— Windows 数字签名（Authenticode / RFC 3161），纯 Rust 实现"
+description = "青丘湖Linkforge —— Windows 数字签名（Authenticode / RFC 3161），纯 Rust 实现"
 
 [lib]
 name = "qqhu_codesign"

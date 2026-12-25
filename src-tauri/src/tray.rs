@@ -28,7 +28,7 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
         .build()?;
 
     let mut builder = TrayIconBuilder::with_id(TRAY_ID)
-        .tooltip("青丘湖 Linkforge")
+        .tooltip("青丘湖Linkforge")
         .menu(&menu)
         // 左键只负责唤回窗口，菜单放到右键，避免每次点图标都弹菜单
         .show_menu_on_left_click(false)

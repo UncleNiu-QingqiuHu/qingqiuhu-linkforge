@@ -19,8 +19,8 @@ use std::sync::Arc;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, State};
 
-pub const APP_NAME: &str = "青丘湖 Linkforge";
-pub const APP_NAME_EN: &str = "Qingqiuhu Linkforge";
+pub const APP_NAME: &str = "青丘湖Linkforge";
+pub const APP_NAME_EN: &str = "qingqiuhu-linkforge";
 pub const AUTHOR_NAME: &str = "Mr. Z";
 pub const AUTHOR_EMAIL: &str = "bob@qingqiuhu.com";
 pub const AUTHOR_QQ: &str = "40061980";

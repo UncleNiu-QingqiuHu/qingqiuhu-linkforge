@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "青丘湖网络工作台 —— 原生探针（ICMP / TCP），跨平台且不依赖外部可执行文件"
+description = "青丘湖Linkforge —— 原生探针（ICMP / TCP），跨平台且不依赖外部可执行文件"
 
 [dependencies]
 qqhu-core = { path = "../qqhu-core" }

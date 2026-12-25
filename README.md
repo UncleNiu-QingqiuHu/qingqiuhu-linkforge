@@ -1,4 +1,4 @@
-# 青丘湖 Linkforge
+# 青丘湖Linkforge
 
 **简体中文** | [English](README.en.md)
 

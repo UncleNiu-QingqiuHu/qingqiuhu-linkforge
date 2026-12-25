@@ -127,8 +127,8 @@ export async function aboutInfo(): Promise<AboutInfo> {
   // 浏览器预览没有 Rust 后端，返回与真实环境同形的占位数据，避免「关于」页整页报错、便于检查更新卡片样式
   if (!isTauri) {
     return {
-      name: "青丘湖 Linkforge",
-      nameEn: "Qingqiuhu Linkforge",
+      name: "青丘湖Linkforge",
+      nameEn: "qingqiuhu-linkforge",
       version: __APP_VERSION__,
       platformDisplay: "浏览器预览",
       hostname: "browser-preview",

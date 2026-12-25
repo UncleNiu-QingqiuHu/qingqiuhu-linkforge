@@ -637,8 +637,8 @@ mod tests {
     fn status_serializes_camel_case() {
         let status = UpdateStatus {
             phase: UpdatePhase::Downloading,
-            current_version: "4.0.0".into(),
-            version: Some("4.0.1".into()),
+            current_version: "4.0.1".into(),
+            version: Some("4.0.2".into()),
             notes: None,
             published_at: None,
             downloaded: 10,
@@ -649,7 +649,7 @@ mod tests {
         };
         let value = serde_json::to_value(&status).unwrap();
         assert_eq!(value["phase"], "downloading");
-        assert_eq!(value["currentVersion"], "4.0.0");
+        assert_eq!(value["currentVersion"], "4.0.1");
         assert_eq!(value["downloaded"], 10);
         assert_eq!(value["total"], 100);
     }

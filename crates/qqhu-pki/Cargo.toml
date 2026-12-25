@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "青丘湖网络工作台 —— 私有 CA 与证书签发（X.509 / PKCS#12）"
+description = "青丘湖Linkforge —— 私有 CA 与证书签发（X.509 / PKCS#12）"
 
 [dependencies]
 qqhu-core = { path = "../qqhu-core" }

@@ -1,4 +1,4 @@
-//! 青丘湖网络工作台 —— AI Agent 支撑层。
+//! 青丘湖Linkforge —— AI Agent 支撑层。
 //!
 //! 分层：
 //! - [`config`]：模型接入配置（OpenAI 兼容），不存 API Key

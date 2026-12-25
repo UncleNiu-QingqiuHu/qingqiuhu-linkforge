@@ -1,7 +1,7 @@
 #Requires -Version 7.0
 <#
 .SYNOPSIS
-    青丘湖 Linkforge Windows 发布签名脚本：按「签载荷 → 打包 → 签安装包」顺序执行。
+    青丘湖Linkforge Windows 发布签名脚本：按「签载荷 → 打包 → 签安装包」顺序执行。
 
 .DESCRIPTION
     1. 可选：先构建应用但不产出安装包（pnpm tauri build --no-bundle）。

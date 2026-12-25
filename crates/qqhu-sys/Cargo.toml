@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "青丘湖网络工作台 —— 平台抽象层（Windows / macOS / Linux）"
+description = "青丘湖Linkforge —— 平台抽象层（Windows / macOS / Linux）"
 
 [dependencies]
 qqhu-core = { path = "../qqhu-core" }

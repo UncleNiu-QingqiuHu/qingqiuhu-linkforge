@@ -15,9 +15,9 @@ export default function Sidebar({ info, modules, active, onSelect }: Props) {
       <div className="brand">
         <img className="brand-mark" src="/logo.svg" alt="" aria-hidden="true" />
         <div className="brand-text">
-          <div className="brand-title">{t("青丘湖 Linkforge")}</div>
+          <div className="brand-title">{t("青丘湖Linkforge")}</div>
           <div className="brand-meta">
-            <span className="brand-sub">qingqiuhu</span>
+            <span className="brand-sub">qingqiuhu-linkforge</span>
             {info && (
               <span className="badge brand-os" title={info.osSummary}>
                 {t(info.osSummary)}
