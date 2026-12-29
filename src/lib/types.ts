@@ -1090,6 +1090,24 @@ export interface BaselineItem {
   checkMethod: string;
   status: BaselineStatus;
   note: string;
+  /** 本机自动检查结论：pass / fail / unchecked，空串表示未参与自动检查 */
+  autoResult?: BaselineStatus | "";
+  autoEvidence?: string;
+  autoCheckedAt?: string;
+}
+
+export interface BaselineAutoFinding {
+  id: string;
+  verdict: "pass" | "fail" | "unchecked";
+  evidence: string;
+}
+
+export interface BaselineAutoCheckResult {
+  checkedAt: string;
+  supported: boolean;
+  reason: string;
+  elevated: boolean;
+  findings: BaselineAutoFinding[];
 }
 
 export interface BaselineSummary {

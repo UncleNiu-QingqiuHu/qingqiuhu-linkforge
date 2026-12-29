@@ -4,6 +4,11 @@
 > 从 4.0.0 起，本项目改用 Rust + Tauri 重写。下方 `3.x` 记录属于 Python + tkinter 实现，
 > 该实现已归档到 `legacy/python-v3` 分支，仅保留查阅。
 
+## [4.4.1] — 2026-12-29
+
+### 新增
+- **基线核查本机自动检查**：基线核查页新增「本机自动检查」按钮与 Tauri 命令 `baseline_auto_check`，采集层 `qqhu-sys::baseline_check` 在 Windows 读取 `net accounts` 与本机注册表（RDP / NLA、Telnet 服务、UEFI Secure Boot、EventLog、锁屏超时）以及 Defender 与 SecurityCenter2 防恶意代码产品注册信息，管理员权限下再用 `secedit` 导出补全密码复杂度策略；对可客观判定的条款给出「符合 / 不符合」建议结论与写入证据，日志留存、第三方杀软防护状态等无法本机证明的项只补证据并标「未判定」，组织与流程类条款保持人工填写；`BaselineItem` 新增 `autoResult` / `autoEvidence` / `autoCheckedAt` 字段，随保存持久化并写入 Markdown 报告，人工核查记录不被覆盖。
+
 ## [4.4.0] — 2026-12-29
 
 ### 新增

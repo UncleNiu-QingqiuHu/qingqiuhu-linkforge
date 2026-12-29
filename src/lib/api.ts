@@ -53,6 +53,7 @@ import type {
   DnsToolReport,
   WebExposureReport,
   SubdomainReport,
+  BaselineAutoCheckResult,
   BaselineItem,
   BaselineState,
   PortScanHistoryItem,
@@ -807,6 +808,12 @@ export async function baselineExport(
 ): Promise<string> {
   if (!isTauri) throw new Error("基线核查需要 Rust 后端，请在 Tauri 窗口中运行。");
   return invoke<string>("baseline_export", { framework, items });
+}
+
+/** 执行本机自动检查（只读本机账号策略、注册表与防护软件状态）。 */
+export async function baselineAutoCheck(): Promise<BaselineAutoCheckResult> {
+  if (!isTauri) throw new Error("基线核查需要 Rust 后端，请在 Tauri 窗口中运行。");
+  return invoke<BaselineAutoCheckResult>("baseline_auto_check");
 }
 
 // ---------------------------------------------------------------- 端口扫描复测对比

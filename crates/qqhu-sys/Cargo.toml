@@ -9,6 +9,7 @@ description = "青丘湖Linkforge —— 平台抽象层（Windows / macOS / Lin
 [dependencies]
 qqhu-core = { path = "../qqhu-core" }
 serde = { workspace = true }
+serde_json = { workspace = true }
 tracing = { workspace = true }
 sysinfo = { workspace = true }
 
@@ -21,7 +22,11 @@ windows-sys = { version = "0.61", features = [
     "Win32_NetworkManagement_Ndis",
     "Win32_Networking_WinSock",
     "Win32_Networking_WinHttp",
+    "Win32_System_Registry",
 ] }
+
+[target.'cfg(windows)'.dependencies.encoding_rs]
+version = "0.8"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

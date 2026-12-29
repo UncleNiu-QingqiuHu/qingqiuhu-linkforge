@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { baselineExport, baselineLoad, baselineSave } from "../lib/api";
+import { baselineAutoCheck, baselineExport, baselineLoad, baselineSave } from "../lib/api";
 import type { BaselineItem, BaselineState, BaselineStatus } from "../lib/types";
 import { t, tf } from "../lib/i18n";
 
@@ -23,6 +23,7 @@ export default function BaselineCheck() {
   const [framework, setFramework] = useState("djbh");
   const [state, setState] = useState<BaselineState | null>(null);
   const [busy, setBusy] = useState(false);
+  const [checking, setChecking] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -59,6 +60,60 @@ export default function BaselineCheck() {
       return { ...prev, items, summary };
     });
     setNotice("");
+  }
+
+  async function runAutoCheck() {
+    if (!state) return;
+    setChecking(true);
+    setError("");
+    setNotice("");
+    try {
+      const res = await baselineAutoCheck();
+      if (!res.supported) {
+        setNotice(res.reason);
+        return;
+      }
+      const byId = new Map(res.findings.map((f) => [f.id, f]));
+      let pass = 0;
+      let fail = 0;
+      let evidenceOnly = 0;
+      let matched = 0;
+      const items = state.items.map((it) => {
+        const f = byId.get(it.id);
+        if (!f) return it;
+        matched += 1;
+        if (f.verdict === "pass") pass += 1;
+        else if (f.verdict === "fail") fail += 1;
+        else evidenceOnly += 1;
+        return {
+          ...it,
+          autoResult: f.verdict,
+          autoEvidence: f.evidence,
+          autoCheckedAt: res.checkedAt,
+          status:
+            f.verdict === "pass" || f.verdict === "fail"
+              ? (f.verdict as BaselineStatus)
+              : it.status,
+        };
+      });
+      const saved = await baselineSave(framework, items);
+      setState(saved);
+      const total = state.items.length;
+      setNotice(
+        tf(
+          "本机自动检查完成：自动判定 {0} 项（符合 {1}、不符合 {2}），仅补充证据 {3} 项，其余 {4} 项需人工核查。",
+          pass + fail,
+          pass,
+          fail,
+          evidenceOnly,
+          total - matched,
+        ),
+      );
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setChecking(false);
+    }
   }
 
   async function save() {
@@ -125,7 +180,7 @@ export default function BaselineCheck() {
         </div>
 
         <div className="muted-cell" style={{ marginBottom: 10 }}>
-          {t("清单为条款摘要与核查方法提示，结论由核查人根据实测证据填写；本页不做自动判定，避免把「未检查」误当成「符合」。")}
+          {t("清单为条款摘要与核查方法提示：可点击「本机自动检查」读取本机账号策略、注册表与防护软件状态，对可客观判定的条款给出建议结论与证据（未判定项只补证据、不代替人工）；组织与流程类条款仍由核查人根据证据填写。")}
         </div>
 
         {state && (
@@ -157,10 +212,18 @@ export default function BaselineCheck() {
             </div>
 
             <div className="form-row" style={{ marginTop: 12, gap: 8 }}>
-              <button className="btn primary" onClick={() => void save()} disabled={busy} type="button">
+              <button
+                className="btn primary"
+                onClick={() => void runAutoCheck()}
+                disabled={busy || checking}
+                type="button"
+              >
+                {checking ? t("检查中…") : t("本机自动检查")}
+              </button>
+              <button className="btn" onClick={() => void save()} disabled={busy || checking} type="button">
                 {t("保存核查结论")}
               </button>
-              <button className="btn" onClick={() => void exportReport()} disabled={busy} type="button">
+              <button className="btn" onClick={() => void exportReport()} disabled={busy || checking} type="button">
                 {t("导出 Markdown 报告")}
               </button>
               {state.savedAt && (
@@ -208,6 +271,21 @@ export default function BaselineCheck() {
                     <strong>{t("核查方法：")}</strong>
                     {it.checkMethod}
                   </div>
+                  {it.autoResult && (
+                    <div className="muted-cell" style={{ marginBottom: 8 }}>
+                      <strong>{t("自动检查：")}</strong>
+                      <span
+                        className={`tag ${it.autoResult === "unchecked" ? "muted" : STATUS_TONE[it.autoResult as BaselineStatus]}`}
+                        style={{ marginRight: 6 }}
+                      >
+                        {it.autoResult === "unchecked"
+                          ? t("未判定")
+                          : t(STATUS_LABEL[it.autoResult as BaselineStatus])}
+                      </span>
+                      {it.autoEvidence}
+                      {it.autoCheckedAt && <span>（{it.autoCheckedAt}）</span>}
+                    </div>
+                  )}
                   <div className="form-row" style={{ gap: 8, alignItems: "center" }}>
                     <div className="segmented">
                       {STATUSES.map((s) => (

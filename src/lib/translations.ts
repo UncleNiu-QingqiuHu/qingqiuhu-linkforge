@@ -1116,8 +1116,13 @@ export const EN: Record<string, string> = {
   "基线核查清单": "Baseline checklist",
   "等保 2.0 三级": "MLPS 2.0 Level 3",
   "ISO 27001:2022": "ISO 27001:2022",
-  "清单为条款摘要与核查方法提示，结论由核查人根据实测证据填写；本页不做自动判定，避免把「未检查」误当成「符合」。":
-    "The checklist summarizes controls and check methods; the assessor records conclusions from evidence. This page makes no automatic judgement so that 'unchecked' is never mistaken for 'compliant'.",
+  "清单为条款摘要与核查方法提示：可点击「本机自动检查」读取本机账号策略、注册表与防护软件状态，对可客观判定的条款给出建议结论与证据（未判定项只补证据、不代替人工）；组织与流程类条款仍由核查人根据证据填写。":
+    "This checklist summarizes controls and check methods. Use 'Run local auto-check' to read local account policy, registry and endpoint protection state and get a suggested verdict plus evidence for objectively verifiable items (undetermined items only add evidence, never replace manual review); organizational and process controls are still recorded by the assessor.",
+  "本机自动检查": "Run local auto-check",
+  "自动检查：": "Auto-check: ",
+  "未判定": "Undetermined",
+  "本机自动检查完成：自动判定 {0} 项（符合 {1}、不符合 {2}），仅补充证据 {3} 项，其余 {4} 项需人工核查。":
+    "Local auto-check finished: {0} items judged ({1} pass, {2} fail), {3} evidence-only, {4} require manual review.",
   "主机": "Host",
   "核查进度": "Progress",
   "结论分布": "Results",

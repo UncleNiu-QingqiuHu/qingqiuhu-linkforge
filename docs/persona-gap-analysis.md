@@ -70,7 +70,7 @@
 - [x] **W1 子域名与资产测绘**：新增 `qqhu-probe::subdomain`，结合证书透明日志（crt.sh）与 44 个常见前缀 DNS 解析探测枚举子域，返回来源与解析地址；在「Web 暴露面」页提供入口，并暴露为白帽子身份 Agent 工具 `subdomain_enum`。
 - [x] **W2 Web 指纹与暴露面检查**：新增「Web 暴露面」模块与 `qqhu-probe::webcheck`，只读 GET 探测安全响应头（HSTS / CSP / X-Frame-Options / nosniff / Referrer-Policy / Permissions-Policy 与信息泄露头）、Cookie 属性、技术栈指纹、16 条固定敏感路径与 TLS 摘要，按严重级别汇总发现项与加固建议；暴露为白帽子身份 Agent 工具 `web_exposure`。
 - [ ] **W3 版本到 CVE 关联**：基于服务版本的漏洞知识映射（未落地：缺少离线 CVE 数据源，联网查询 NVD 需另行设计缓存与限流）。
-- [x] **W4 等保 2.0 / ISO 27001 结构化基线检查表**：新增「基线核查」模块与 `qqhu-core::baseline`，内置等保 2.0 三级 20 项、ISO 27001:2022 附录 A 14 项条款摘要与核查方法，支持逐项结论（未检查 / 符合 / 不符合 / 不适用）与核查记录，结论持久化到 `config/baseline-<framework>.json`，可导出 Markdown 报告到 `reports/baseline/`；当前为人工判定，不做自动填充。
+- [x] **W4 等保 2.0 / ISO 27001 结构化基线检查表**：新增「基线核查」模块与 `qqhu-core::baseline`，内置等保 2.0 三级 20 项、ISO 27001:2022 附录 A 14 项条款摘要与核查方法，支持逐项结论（未检查 / 符合 / 不符合 / 不适用）与核查记录，结论持久化到 `config/baseline-<framework>.json`，可导出 Markdown 报告到 `reports/baseline/`；后续补充「本机自动检查」，对可本机客观判定的技术条款给出建议结论与证据，其余条款仍由人工填写。
 - [x] **W5 端口扫描复测对比**：新增 `qqhu-core::portscan_diff` 与 Tauri 命令 `portscan_history` / `portscan_compare`，端口扫描页底部新增「复测对比」卡片，选择基线与复测两份历史报告后给出新增 / 消失 / 服务指纹变化端口、主机增减与一句话摘要。
 
 ## 六、落地记录

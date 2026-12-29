@@ -1,7 +1,8 @@
 //! 结构化基线核查清单：等保 2.0 三级（安全计算环境/区域边界/管理中心摘要）与 ISO 27001:2022 附录 A。
 //!
-//! 清单本身是静态数据，结论由使用人在核查后填写；本模块只负责清单定义、
-//! 结论汇总与 Markdown 报告渲染，不做任何自动判定，避免把「未检查」误当成「符合」。
+//! 清单本身是静态数据，结论由核查人填写或由本机自动检查给出建议；本模块负责清单定义、
+//! 结论汇总与 Markdown 报告渲染。自动检查结果单独存放在 `auto_*` 字段，
+//! 不覆盖人工核查记录，也不把「未判定」当成「符合」。
 
 use serde::{Deserialize, Serialize};
 
@@ -19,6 +20,15 @@ pub struct BaselineItem {
     /// unchecked / pass / fail / na
     pub status: String,
     pub note: String,
+    /// 本机自动检查结论：pass / fail / unchecked，空串表示未参与自动检查
+    #[serde(default)]
+    pub auto_result: String,
+    /// 本机自动检查证据（读取到的实际值与覆盖范围）
+    #[serde(default)]
+    pub auto_evidence: String,
+    /// 本机自动检查时间
+    #[serde(default)]
+    pub auto_checked_at: String,
 }
 
 fn item(
@@ -38,6 +48,9 @@ fn item(
         check_method: check_method.to_string(),
         status: "unchecked".to_string(),
         note: String::new(),
+        auto_result: String::new(),
+        auto_evidence: String::new(),
+        auto_checked_at: String::new(),
     }
 }
 
@@ -102,8 +115,11 @@ pub fn merge_saved(framework: &str, saved: &[BaselineItem]) -> Vec<BaselineItem>
     let mut items = items_for(framework);
     for it in &mut items {
         if let Some(old) = saved.iter().find(|s| s.id == it.id) {
-            it.status = old.status.clone();
+            it.status = normalize_status(&old.status);
             it.note = old.note.clone();
+            it.auto_result = old.auto_result.clone();
+            it.auto_evidence = old.auto_evidence.clone();
+            it.auto_checked_at = old.auto_checked_at.clone();
         }
     }
     items
@@ -194,6 +210,23 @@ pub fn render_baseline_report(
         if !it.note.trim().is_empty() {
             md.push_str(&format!("- 核查记录：{}\n", it.note.trim()));
         }
+        if !it.auto_evidence.trim().is_empty() || !it.auto_result.is_empty() {
+            let verdict = match it.auto_result.as_str() {
+                "pass" => "自动检查判为符合",
+                "fail" => "自动检查判为不符合",
+                "unchecked" => "自动检查未判定",
+                _ => "自动检查",
+            };
+            let at = if it.auto_checked_at.is_empty() {
+                String::new()
+            } else {
+                format!("（{}）", it.auto_checked_at)
+            };
+            md.push_str(&format!(
+                "- {verdict}{at}：{}\n",
+                it.auto_evidence.trim()
+            ));
+        }
         md.push('\n');
     }
     md
@@ -256,5 +289,32 @@ mod tests {
     fn unknown_status_falls_back_to_unchecked() {
         assert_eq!(normalize_status("weird"), "unchecked");
         assert_eq!(normalize_status("pass"), "pass");
+    }
+
+    #[test]
+    fn merge_restores_auto_check_evidence_without_touching_notes() {
+        let mut saved = items_for("djbh");
+        saved[0].status = "pass".into();
+        saved[0].auto_result = "pass".into();
+        saved[0].auto_evidence = "密码最小长度 12".into();
+        saved[0].auto_checked_at = "2026-12-29 21:00:00".into();
+        saved[0].note = "人工补充：已抽查域控策略".into();
+        let merged = merge_saved("djbh", &saved);
+        assert_eq!(merged[0].auto_result, "pass");
+        assert_eq!(merged[0].auto_evidence, "密码最小长度 12");
+        assert_eq!(merged[0].auto_checked_at, "2026-12-29 21:00:00");
+        assert_eq!(merged[0].note, "人工补充：已抽查域控策略");
+        assert!(merged[1].auto_evidence.is_empty());
+    }
+
+    #[test]
+    fn report_includes_auto_check_evidence() {
+        let mut items = items_for("djbh");
+        items[5].status = "fail".into();
+        items[5].auto_result = "unchecked".into();
+        items[5].auto_evidence = "Security 日志容量需管理员权限读取".into();
+        items[5].auto_checked_at = "2026-12-29 21:00:00".into();
+        let md = render_baseline_report("djbh", &items, "HOST1", "Windows 11", "2026-12-29 21:01");
+        assert!(md.contains("自动检查未判定（2026-12-29 21:00:00）：Security 日志容量需管理员权限读取"));
     }
 }

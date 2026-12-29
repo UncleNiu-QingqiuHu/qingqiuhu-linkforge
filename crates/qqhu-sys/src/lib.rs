@@ -7,12 +7,14 @@
 use serde::{Deserialize, Serialize};
 
 pub mod arp;
+pub mod baseline_check;
 pub mod conn;
 pub mod netif;
 pub mod proxy;
 pub mod status;
 
 pub use arp::{read_arp_table, ArpRecord};
+pub use baseline_check::{auto_check as baseline_auto_check, AutoFinding, BaselineAutoCheck};
 pub use conn::{collect_connections, ConnectionSnapshot, LocalConnection};
 pub use netif::{local_interfaces, suggested_scope, NetInterface};
 pub use proxy::{proxy_summary, ProxyEnvEntry, ProxySummary, SystemProxy};

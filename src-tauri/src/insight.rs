@@ -145,6 +145,31 @@ pub fn baseline_export(framework: String, items: Vec<BaselineItem>) -> Result<St
     Ok(path.to_string_lossy().to_string())
 }
 
+/// 本机自动检查结果：逐条给出结论与证据，由前端合并进当前清单。
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BaselineAutoCheckResult {
+    pub checked_at: String,
+    pub supported: bool,
+    pub reason: String,
+    pub elevated: bool,
+    pub findings: Vec<qqhu_sys::AutoFinding>,
+}
+
+/// 执行本机自动检查（只读本机账号策略、注册表与防护软件状态，不修改系统）。
+#[tauri::command]
+pub fn baseline_auto_check() -> BaselineAutoCheckResult {
+    let r = qqhu_sys::baseline_auto_check();
+    let h = qqhu_sys::host();
+    BaselineAutoCheckResult {
+        checked_at: chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string(),
+        supported: r.supported,
+        reason: r.reason,
+        elevated: h.is_elevated(),
+        findings: r.findings,
+    }
+}
+
 // ---------------------------------------------------------------- 端口扫描复测对比
 
 #[derive(Debug, Clone, Serialize)]

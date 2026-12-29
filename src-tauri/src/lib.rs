@@ -103,6 +103,7 @@ pub fn run() {
             insight::baseline_load,
             insight::baseline_save,
             insight::baseline_export,
+            insight::baseline_auto_check,
             insight::portscan_history,
             insight::portscan_compare,
             commands::run_diagnosis,
