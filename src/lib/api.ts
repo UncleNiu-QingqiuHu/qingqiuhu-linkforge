@@ -12,6 +12,7 @@ import type {
   AppInfo,
   DiagnosisOutcome,
   HostNetworkInfo,
+  HostSystemStatus,
   PublicIpSource,
   IpScanProgress,
   IpScanReport,
@@ -47,6 +48,14 @@ import type {
   TraceReport,
   UpdateConfig,
   UpdateStatus,
+  SubnetV6Result,
+  DnsToolReport,
+  WebExposureReport,
+  SubdomainReport,
+  BaselineItem,
+  BaselineState,
+  PortScanHistoryItem,
+  PortScanDiff,
 } from "./types";
 import { PORTSCAN_AGREEMENT_VERSION } from "./portscanAgreement";
 
@@ -739,4 +748,91 @@ export async function onUpdateStatus(
 ): Promise<() => void> {
   if (!isTauri) return () => undefined;
   return listen<UpdateStatus>("update-status", (e) => handler(e.payload));
+}
+
+// ---------------------------------------------------------------- IPv6 子网
+
+export async function subnetCalcV6(ip: string, prefix: number | null): Promise<SubnetV6Result> {
+  if (!isTauri) throw new Error("IPv6 子网计算需要 Rust 后端，请在 Tauri 窗口中运行。");
+  return invoke<SubnetV6Result>("subnet_calc_v6", { ip, prefix });
+}
+
+// ---------------------------------------------------------------- DNS 诊断
+
+export async function dnsRecordTypes(): Promise<string[]> {
+  if (!isTauri) return ["A", "AAAA", "CNAME", "MX", "TXT", "NS", "SOA"];
+  return invoke<string[]>("dns_record_types");
+}
+
+export async function dnsDiagnose(
+  target: string,
+  recordType: string,
+  resolvers: string[] | null,
+  timeoutMs = 3000,
+): Promise<DnsToolReport> {
+  if (!isTauri) throw new Error("DNS 诊断需要 Rust 后端，请在 Tauri 窗口中运行。");
+  return invoke<DnsToolReport>("dns_diagnose", { target, recordType, resolvers, timeoutMs });
+}
+
+// ---------------------------------------------------------------- Web 暴露面
+
+export async function webExposureCheck(
+  target: string,
+  timeoutMs = 8000,
+): Promise<WebExposureReport> {
+  if (!isTauri) throw new Error("Web 暴露面检查需要 Rust 后端，请在 Tauri 窗口中运行。");
+  return invoke<WebExposureReport>("web_exposure_check", { target, timeoutMs });
+}
+
+// ---------------------------------------------------------------- 基线核查
+
+export async function baselineLoad(framework: string): Promise<BaselineState> {
+  if (!isTauri) throw new Error("基线核查需要 Rust 后端，请在 Tauri 窗口中运行。");
+  return invoke<BaselineState>("baseline_load", { framework });
+}
+
+export async function baselineSave(
+  framework: string,
+  items: BaselineItem[],
+): Promise<BaselineState> {
+  if (!isTauri) throw new Error("基线核查需要 Rust 后端，请在 Tauri 窗口中运行。");
+  return invoke<BaselineState>("baseline_save", { framework, items });
+}
+
+/** 导出 Markdown 核查报告，返回落盘路径。 */
+export async function baselineExport(
+  framework: string,
+  items: BaselineItem[],
+): Promise<string> {
+  if (!isTauri) throw new Error("基线核查需要 Rust 后端，请在 Tauri 窗口中运行。");
+  return invoke<string>("baseline_export", { framework, items });
+}
+
+// ---------------------------------------------------------------- 端口扫描复测对比
+
+export async function portScanHistory(): Promise<PortScanHistoryItem[]> {
+  if (!isTauri) return [];
+  return invoke<PortScanHistoryItem[]>("portscan_history");
+}
+
+export async function portScanCompare(
+  before: string,
+  after: string,
+): Promise<PortScanDiff> {
+  if (!isTauri) throw new Error("端口扫描对比需要 Rust 后端，请在 Tauri 窗口中运行。");
+  return invoke<PortScanDiff>("portscan_compare", { before, after });
+}
+
+// ---------------------------------------------------------------- 子域名枚举
+
+export async function subdomainEnum(domain: string, timeoutMs = 8000): Promise<SubdomainReport> {
+  if (!isTauri) throw new Error("子域名枚举需要 Rust 后端，请在 Tauri 窗口中运行。");
+  return invoke<SubdomainReport>("subdomain_enum", { domain, timeoutMs });
+}
+
+// ---------------------------------------------------------------- 本机系统状态
+
+export async function hostSystemStatus(): Promise<HostSystemStatus> {
+  if (!isTauri) throw new Error("本机系统状态需要 Rust 后端，请在 Tauri 窗口中运行。");
+  return invoke<HostSystemStatus>("host_system_status");
 }

@@ -945,3 +945,245 @@ export interface UpdateConfig {
   autoCheck: boolean;
   autoDownload: boolean;
 }
+
+// ---------------------------------------------------------------- IPv6 子网
+
+export interface SubnetV6Result {
+  inputInterface: string;
+  networkCidr: string;
+  networkAddress: string;
+  lastAddress: string;
+  prefixLen: number;
+  totalAddresses: string;
+  usableHosts: string;
+  scopeNote: string;
+  hostRoleNote: string;
+}
+
+// ---------------------------------------------------------------- DNS 诊断
+
+export interface DnsRecord {
+  recordType: string;
+  value: string;
+  ttl: number;
+}
+
+export interface DnsResolverResult {
+  resolver: string;
+  label: string;
+  ok: boolean;
+  rcode: string;
+  answers: DnsRecord[];
+  elapsedMs: number;
+  dnssecAd: boolean;
+  error?: string | null;
+}
+
+export interface DnsEmailAuth {
+  kind: string;
+  present: boolean;
+  record?: string | null;
+  policy?: string | null;
+  note: string;
+}
+
+export interface DnsToolReport {
+  target: string;
+  recordType: string;
+  results: DnsResolverResult[];
+  spf: DnsEmailAuth;
+  dmarc: DnsEmailAuth;
+  warnings: string[];
+}
+
+// ---------------------------------------------------------------- Web 暴露面
+
+export interface WebHeaderItem {
+  name: string;
+  value: string;
+}
+
+export interface WebHeaderCheck {
+  name: string;
+  present: boolean;
+  ok: boolean;
+  value?: string | null;
+  note: string;
+  severity: string;
+}
+
+export interface WebCookieCheck {
+  name: string;
+  secure: boolean;
+  httpOnly: boolean;
+  sameSite?: string | null;
+  note: string;
+}
+
+export interface WebTechItem {
+  name: string;
+  evidence: string;
+}
+
+export interface WebPathProbe {
+  path: string;
+  status?: number | null;
+  size: number;
+  interesting: boolean;
+  note: string;
+}
+
+export interface WebRedirectHop {
+  url: string;
+  status: number;
+  location?: string | null;
+}
+
+export interface WebFinding {
+  severity: string;
+  title: string;
+  detail: string;
+  advice: string;
+}
+
+export interface WebTlsSummary {
+  tlsVersion: string;
+  cipherSuite: string;
+  trusted: boolean;
+  hostnameMatched: boolean;
+  subject?: string | null;
+  issuer?: string | null;
+  daysRemaining?: number | null;
+  warnings: string[];
+}
+
+export interface WebExposureReport {
+  target: string;
+  baseUrl: string;
+  finalUrl: string;
+  status: number;
+  elapsedMs: number;
+  title?: string | null;
+  server?: string | null;
+  poweredBy?: string | null;
+  redirects: WebRedirectHop[];
+  headers: WebHeaderItem[];
+  securityHeaders: WebHeaderCheck[];
+  cookies: WebCookieCheck[];
+  tech: WebTechItem[];
+  paths: WebPathProbe[];
+  tls?: WebTlsSummary | null;
+  findings: WebFinding[];
+  warnings: string[];
+}
+
+// ---------------------------------------------------------------- 基线核查
+
+export type BaselineStatus = "unchecked" | "pass" | "fail" | "na";
+
+export interface BaselineItem {
+  id: string;
+  framework: string;
+  category: string;
+  title: string;
+  requirement: string;
+  checkMethod: string;
+  status: BaselineStatus;
+  note: string;
+}
+
+export interface BaselineSummary {
+  total: number;
+  pass: number;
+  fail: number;
+  na: number;
+  unchecked: number;
+}
+
+export interface BaselineState {
+  framework: string;
+  items: BaselineItem[];
+  summary: BaselineSummary;
+  hostname: string;
+  osSummary: string;
+  elevated: boolean;
+  savedAt?: string | null;
+}
+
+// ---------------------------------------------------------------- 端口扫描复测对比
+
+export interface PortScanHistoryItem {
+  taskId: string;
+  target: string;
+  startedAt: string;
+  hostCount: number;
+  openPortCount: number;
+  findingCount: number;
+  headline: string;
+}
+
+export interface PortDiff {
+  address: string;
+  port: number;
+  protocol: string;
+  beforeService: string;
+  afterService: string;
+  change: string;
+}
+
+export interface PortScanDiff {
+  beforeTaskId: string;
+  afterTaskId: string;
+  beforeTarget: string;
+  afterTarget: string;
+  beforeStartedAt: string;
+  afterStartedAt: string;
+  added: PortDiff[];
+  removed: PortDiff[];
+  changed: PortDiff[];
+  unchanged: number;
+  hostsAdded: string[];
+  hostsRemoved: string[];
+  summary: string;
+}
+
+// ---------------------------------------------------------------- 子域名枚举
+
+export interface SubdomainEntry {
+  host: string;
+  sources: string[];
+  addresses: string[];
+  note: string;
+}
+
+export interface SubdomainReport {
+  domain: string;
+  entries: SubdomainEntry[];
+  crtError?: string | null;
+  dnsProbed: number;
+  warnings: string[];
+}
+
+// ---------------------------------------------------------------- 本机系统状态
+
+export interface DiskStatus {
+  name: string;
+  mount: string;
+  totalBytes: number;
+  availableBytes: number;
+}
+
+export interface HostSystemStatus {
+  hostname: string;
+  os: string;
+  cpuCount: number;
+  cpuUsagePercent: number;
+  totalMemory: number;
+  usedMemory: number;
+  totalSwap: number;
+  usedSwap: number;
+  uptimeSecs: number;
+  processCount: number;
+  disks: DiskStatus[];
+  warnings: string[];
+}

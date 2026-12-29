@@ -41,6 +41,27 @@ pub fn host_network_info() -> HostNetworkInfo {
     }
 }
 
+/// 本机系统状态：CPU、内存、交换区、磁盘、运行时间与进程数（跨平台，只读）。
+#[tauri::command]
+pub async fn host_system_status() -> qqhu_sys::HostSystemStatus {
+    tokio::task::spawn_blocking(qqhu_sys::system_status)
+        .await
+        .unwrap_or_else(|e| qqhu_sys::HostSystemStatus {
+            hostname: String::new(),
+            os: String::new(),
+            cpu_count: 0,
+            cpu_usage_percent: 0.0,
+            total_memory: 0,
+            used_memory: 0,
+            total_swap: 0,
+            used_swap: 0,
+            uptime_secs: 0,
+            process_count: 0,
+            disks: Vec::new(),
+            warnings: vec![format!("采集系统状态失败：{e}")],
+        })
+}
+
 /// 并发查询公网 IPv4 多源结果；单个源超时由 `timeout_ms` 控制（默认 4500，后端夹取 1000–15000）。
 #[tauri::command]
 pub async fn public_ip_probe(timeout_ms: Option<u64>) -> Vec<qqhu_probe::netinfo::PublicIpSource> {

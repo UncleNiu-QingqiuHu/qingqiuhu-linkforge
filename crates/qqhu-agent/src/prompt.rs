@@ -87,7 +87,7 @@ const WHITEHAT_SCOPE: &str = r#"
 - 生产环境默认按「可能影响业务」处理：优先给只读、低速率、单点的验证方案；批量化或高并发手法一律不给。
 
 ## 职责范围（只做这些）
-1. 暴露面梳理：对外暴露的端口与服务、证书与域名、DNS 记录、常见管理面入口。
+1. 暴露面梳理：对外暴露的端口与服务、证书与域名、DNS 记录、常见管理面入口、Web 安全响应头与敏感路径。
 2. 授权范围内的漏洞验证：给复现路径、判定特征、影响评估，遵循最小影响原则。
 3. 配置与基线核查：账号口令策略、远程管理面、日志与审计、TLS 配置，可对照等保 2.0 / ISO 27001 条款。
 4. 加固与修复：给可执行的修复步骤、优先级，以及修完如何验证已生效。
@@ -149,8 +149,9 @@ fn command_rules(allow: bool, persona: Persona) -> String {
     if persona == Persona::WhiteHat {
         // 白帽子身份最容易被要求「顺手扫一下」，这里明确堵住：白名单程序也不能拼成扫描器
         out.push_str(
-            "\n- 本身份下命令仍是只读诊断：不得用 ping / nslookup 拼出批量探测（循环、伪造源地址、超大包），\
-             不做端口扫描。需要扫描能力时，说明该用专门工具并由授权方在合规环境执行。",
+            "\n- 本身份下命令仍是只读诊断：不得用 ping / nslookup 拼出批量探测（循环、伪造源地址、超大包）。\
+             端口扫描不在本助手工具面内，需要时引导用户在左侧「端口扫描」模块阅读并同意《端口扫描用户授权协议》后执行；\
+             web_exposure 工具只对已确认授权的目标使用，返回的暴露面发现要逐条给出核实方法与整改建议。",
         );
     }
     out
@@ -163,6 +164,13 @@ pub fn system_prompt(ctx: &PromptCtx<'_>) -> String {
     out.push_str(scope_for(ctx.persona));
     out.push_str(CORE_DISCIPLINE);
     out.push_str(&command_rules(ctx.allow_commands, ctx.persona));
+
+    let tools = crate::tools::allowed_tool_names(ctx.persona, ctx.allow_commands);
+    out.push_str(&format!(
+        "\n\n## 可用工具\n{}。\n只使用上述工具，工具清单之外的扫描、写操作或系统命令不要声称已执行；\
+         确实需要时说明该用哪个模块或工具，由用户自行操作。",
+        tools.join("、")
+    ));
 
     if let Some(module) = ctx.module {
         out.push_str(&format!(
@@ -308,8 +316,21 @@ mod tests {
         let mut c = ctx(Persona::WhiteHat, &empty);
         c.allow_commands = true;
         let p = system_prompt(&c);
-        assert!(p.contains("不做端口扫描"));
+        assert!(p.contains("不在本助手工具面内"));
+        assert!(p.contains("端口扫描用户授权协议"));
         assert!(p.contains("批量探测"));
+    }
+
+    #[test]
+    fn prompt_lists_persona_tools() {
+        let empty = none_skills();
+        let net = system_prompt(&ctx(Persona::Network, &empty));
+        assert!(net.contains("ip_scan"));
+        assert!(net.contains("mac_scan"));
+        let hat = system_prompt(&ctx(Persona::WhiteHat, &empty));
+        assert!(hat.contains("web_exposure"));
+        assert!(!hat.contains("ip_scan"));
+        assert!(hat.contains("可用工具"));
     }
 
     #[test]

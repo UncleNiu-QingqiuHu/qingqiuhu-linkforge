@@ -3,6 +3,7 @@
 pub mod agent;
 pub mod codesign;
 pub mod commands;
+pub mod insight;
 pub mod netinfo;
 pub mod paths;
 pub mod portscan;
@@ -51,6 +52,7 @@ pub fn run() {
             commands::app_info,
             commands::local_network,
             netinfo::host_network_info,
+            netinfo::host_system_status,
             netinfo::public_ip_probe,
             commands::ssl_check,
             commands::trace_route,
@@ -91,6 +93,16 @@ pub fn run() {
             commands::subnet_calc,
             commands::subnet_from_cidr,
             commands::subnet_subdivide,
+            commands::subnet_calc_v6,
+            insight::dns_record_types,
+            insight::dns_diagnose,
+            insight::web_exposure_check,
+            insight::subdomain_enum,
+            insight::baseline_load,
+            insight::baseline_save,
+            insight::baseline_export,
+            insight::portscan_history,
+            insight::portscan_compare,
             commands::run_diagnosis,
             commands::ip_scan_start,
             commands::ip_scan_cancel,

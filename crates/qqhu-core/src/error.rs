@@ -21,6 +21,12 @@ pub enum CoreError {
     #[error("当前仅支持 IPv4。")]
     Ipv6Unsupported,
 
+    #[error("IP 须为合法的 IPv6 地址：{0}")]
+    InvalidIpv6(String),
+
+    #[error("IPv6 前缀长度须在 0–128 之间：{0}")]
+    InvalidPrefix6(i64),
+
     #[error("父网 CIDR 无效：{0}")]
     InvalidParentCidr(String),
 

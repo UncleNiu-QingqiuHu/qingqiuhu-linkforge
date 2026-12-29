@@ -2679,6 +2679,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ntapi"
+version = "0.4.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c3b335231dfd352ffb0f8017f3b6027a4917f7df785ea2143d8af2adc66980ae"
+dependencies = [
+ "winapi",
+]
+
+[[package]]
 name = "num"
 version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2925,6 +2934,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "objc2-io-kit"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "33fafba39597d6dc1fb709123dfa8289d39406734be322956a69f0931c73bb15"
+dependencies = [
+ "libc",
+ "objc2-core-foundation",
+]
+
+[[package]]
 name = "objc2-io-surface"
 version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2933,6 +2952,17 @@ dependencies = [
  "bitflags 2.13.2",
  "objc2",
  "objc2-core-foundation",
+]
+
+[[package]]
+name = "objc2-open-directory"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bb82bed227edf5201dfedf072bba4015a33d3d4a98519837295a90f0a23f676d"
+dependencies = [
+ "objc2",
+ "objc2-core-foundation",
+ "objc2-foundation",
 ]
 
 [[package]]
@@ -3450,7 +3480,7 @@ dependencies = [
 
 [[package]]
 name = "qqhu-acme"
-version = "4.2.1"
+version = "4.3.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -3473,7 +3503,7 @@ dependencies = [
 
 [[package]]
 name = "qqhu-agent"
-version = "4.2.1"
+version = "4.3.0"
 dependencies = [
  "chrono",
  "dirs 6.0.0",
@@ -3491,7 +3521,7 @@ dependencies = [
 
 [[package]]
 name = "qqhu-app"
-version = "4.2.1"
+version = "4.3.0"
 dependencies = [
  "chrono",
  "dirs 6.0.0",
@@ -3520,7 +3550,7 @@ dependencies = [
 
 [[package]]
 name = "qqhu-codesign"
-version = "4.2.1"
+version = "4.3.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -3544,7 +3574,7 @@ dependencies = [
 
 [[package]]
 name = "qqhu-core"
-version = "4.2.1"
+version = "4.3.0"
 dependencies = [
  "chrono",
  "serde",
@@ -3555,7 +3585,7 @@ dependencies = [
 
 [[package]]
 name = "qqhu-pki"
-version = "4.2.1"
+version = "4.3.0"
 dependencies = [
  "chrono",
  "p12",
@@ -3572,7 +3602,7 @@ dependencies = [
 
 [[package]]
 name = "qqhu-portscan"
-version = "4.2.1"
+version = "4.3.0"
 dependencies = [
  "chrono",
  "encoding_rs",
@@ -3587,7 +3617,7 @@ dependencies = [
 
 [[package]]
 name = "qqhu-probe"
-version = "4.2.1"
+version = "4.3.0"
 dependencies = [
  "chrono",
  "libc",
@@ -3598,6 +3628,7 @@ dependencies = [
  "rustls",
  "rustls-native-certs",
  "serde",
+ "serde_json",
  "sha2 0.11.1",
  "socket2",
  "surge-ping",
@@ -3612,7 +3643,7 @@ dependencies = [
 
 [[package]]
 name = "qqhu-report"
-version = "4.2.1"
+version = "4.3.0"
 dependencies = [
  "chrono",
  "qqhu-core",
@@ -3624,7 +3655,7 @@ dependencies = [
 
 [[package]]
 name = "qqhu-secret"
-version = "4.2.1"
+version = "4.3.0"
 dependencies = [
  "keyring",
  "thiserror 2.0.21",
@@ -3632,12 +3663,13 @@ dependencies = [
 
 [[package]]
 name = "qqhu-sys"
-version = "4.2.1"
+version = "4.3.0"
 dependencies = [
  "libc",
  "qqhu-core",
  "serde",
  "serde_json",
+ "sysinfo",
  "tracing",
  "windows-sys 0.61.2",
 ]
@@ -4641,6 +4673,21 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.9",
+]
+
+[[package]]
+name = "sysinfo"
+version = "0.40.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0ebe31c61260d7bc4bfc204a2d096c428a4c9ef59ca48bfa693d17fec4f129ad"
+dependencies = [
+ "libc",
+ "memchr",
+ "ntapi",
+ "objc2-core-foundation",
+ "objc2-io-kit",
+ "objc2-open-directory",
+ "windows",
 ]
 
 [[package]]

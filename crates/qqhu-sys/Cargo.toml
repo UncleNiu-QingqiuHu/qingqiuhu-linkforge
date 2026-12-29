@@ -10,6 +10,7 @@ description = "青丘湖Linkforge —— 平台抽象层（Windows / macOS / Lin
 qqhu-core = { path = "../qqhu-core" }
 serde = { workspace = true }
 tracing = { workspace = true }
+sysinfo = { workspace = true }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = [

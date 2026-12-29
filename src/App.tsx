@@ -7,12 +7,15 @@ import type { AppInfo } from "./lib/types";
 import SubnetCalc from "./modules/SubnetCalc";
 import NetworkDiag from "./modules/NetworkDiag";
 import RouteTrace from "./modules/RouteTrace";
+import DnsTool from "./modules/DnsTool";
 import IpScan from "./modules/IpScan";
 import MacScan from "./modules/MacScan";
 import PortScan from "./modules/PortScan";
 import SslCert from "./modules/SslCert";
 import PkiCerts from "./modules/PkiCerts";
 import AcmeCert from "./modules/AcmeCert";
+import WebExposure from "./modules/WebExposure";
+import BaselineCheck from "./modules/BaselineCheck";
 import CodeSign from "./modules/CodeSign";
 import About from "./modules/About";
 import License from "./modules/License";
@@ -38,6 +41,11 @@ const VIEWS: Record<string, ModuleView> = {
     title: "路径追踪",
     desc: "逐跳定位断点，并探测路径 MTU",
     render: () => <RouteTrace />,
+  },
+  dns: {
+    title: "DNS 诊断",
+    desc: "记录类型查询、多解析器对比与 SPF / DMARC 检查",
+    render: () => <DnsTool />,
   },
   subnet: {
     title: "子网计算",
@@ -73,6 +81,16 @@ const VIEWS: Record<string, ModuleView> = {
     title: "ACME 证书",
     desc: "Let's Encrypt 免费证书（DNS-01 验证）",
     render: () => <AcmeCert />,
+  },
+  webExposure: {
+    title: "Web 暴露面",
+    desc: "安全响应头、Cookie 属性、技术指纹与敏感路径探测",
+    render: () => <WebExposure />,
+  },
+  baseline: {
+    title: "基线核查",
+    desc: "等保 2.0 三级 / ISO 27001 结构化核查清单与报告导出",
+    render: () => <BaselineCheck />,
   },
   codeSign: {
     title: "数字签名",

@@ -451,7 +451,7 @@ async fn run_chat(
     msgs.push(ChatMessage::system(system));
     msgs.extend(trimmed.messages);
 
-    let tool_defs = tools::definitions(cfg.allow_commands);
+    let tool_defs = tools::definitions(cfg.persona, cfg.allow_commands);
     let client = secrets::http_client();
     let mut spoken = String::new();
 
@@ -563,11 +563,14 @@ async fn run_tool(
     let args: Value = serde_json::from_str(&call.function.arguments)
         .map_err(|e| format!("参数不是合法 JSON：{e}"))?;
 
-    // 白名单二次校验：运行时不依赖提示词，只看这里
-    let known = ["subnet_calc", "ping_host", "trace_route", "check_ssl"];
-    let is_command = call.function.name == "run_command";
-    if !known.contains(&call.function.name.as_str()) && !(is_command && cfg.allow_commands) {
-        return Err(format!("工具 `{}` 未启用。", call.function.name));
+    // 白名单二次校验：运行时不依赖提示词，只认当前身份允许的工具
+    let allowed = tools::allowed_tool_names(cfg.persona, cfg.allow_commands);
+    if !allowed.contains(&call.function.name.as_str()) {
+        return Err(format!(
+            "工具 `{}` 在「{}」身份下未启用。",
+            call.function.name,
+            cfg.persona.label()
+        ));
     }
 
     match call.function.name.as_str() {
@@ -691,6 +694,223 @@ async fn run_tool(
             let text = run_command(app, state, cfg, &args).await?;
             let summary = tools::summarize_command(&text);
             Ok(ToolOutcome { text, summary })
+        }
+        "dns_lookup" => {
+            let host = args
+                .get("host")
+                .and_then(|v| v.as_str())
+                .ok_or("缺少 host 参数")?;
+            let rtype = args
+                .get("record_type")
+                .and_then(|v| v.as_str())
+                .unwrap_or("A");
+            let qtype = qqhu_probe::dns_tool::qtype_of(rtype)
+                .ok_or_else(|| format!("不支持的记录类型：{rtype}"))?;
+            let resolvers = qqhu_probe::dns_tool::default_resolvers();
+            let (label, _, ip) = resolvers.first().ok_or("没有可用的 DNS 解析器")?;
+            let res = qqhu_probe::dns_tool::query_one(
+                label,
+                *ip,
+                host.trim(),
+                qtype,
+                std::time::Duration::from_millis(3000),
+            )
+            .await;
+            let summary = format!(
+                "{} {}：{} 条记录，{}，{:.1} ms",
+                host,
+                rtype.to_ascii_uppercase(),
+                res.answers.len(),
+                res.rcode,
+                res.elapsed_ms
+            );
+            Ok(ToolOutcome {
+                text: serde_json::to_string_pretty(&res).unwrap_or_default(),
+                summary,
+            })
+        }
+        "mtu_probe" => {
+            let host = args
+                .get("host")
+                .and_then(|v| v.as_str())
+                .ok_or("缺少 host 参数")?;
+            let opts = qqhu_probe::MtuOptions {
+                timeout: std::time::Duration::from_millis(1200),
+                ..Default::default()
+            };
+            let report = qqhu_probe::probe_path_mtu(host, &opts)
+                .await
+                .map_err(|e| e.to_string())?;
+            let summary = format!(
+                "路径 MTU 约 {}（目标 {}）{}",
+                report.path_mtu,
+                report.resolved_ip,
+                if report.uncertain { "，结果存在丢包不确定" } else { "" }
+            );
+            Ok(ToolOutcome {
+                text: serde_json::to_string_pretty(&report).unwrap_or_default(),
+                summary,
+            })
+        }
+        "host_network_info" => {
+            let info = crate::netinfo::host_network_info();
+            let summary = format!(
+                "主机 {}，{} 个接口，默认网关 {}",
+                info.hostname,
+                info.interfaces.len(),
+                info.default_gateway.as_deref().unwrap_or("无")
+            );
+            Ok(ToolOutcome {
+                text: serde_json::to_string_pretty(&info).unwrap_or_default(),
+                summary,
+            })
+        }
+        "host_system_info" => {
+            let status = tokio::task::spawn_blocking(qqhu_sys::system_status)
+                .await
+                .map_err(|e| format!("采集系统状态失败：{e}"))?;
+            let summary = format!(
+                "{} 核，CPU {:.1}%，内存 {:.1}/{:.1} GiB，运行 {} 小时，进程 {} 个",
+                status.cpu_count,
+                status.cpu_usage_percent,
+                status.used_memory as f64 / 1024.0 / 1024.0 / 1024.0,
+                status.total_memory as f64 / 1024.0 / 1024.0 / 1024.0,
+                status.uptime_secs / 3600,
+                status.process_count
+            );
+            Ok(ToolOutcome {
+                text: serde_json::to_string_pretty(&status).unwrap_or_default(),
+                summary,
+            })
+        }
+        "ip_scan" => {
+            let cidr = args
+                .get("cidr")
+                .and_then(|v| v.as_str())
+                .ok_or("缺少 cidr 参数")?;
+            let scope = qqhu_core::parse_scan_scope(cidr, 256).map_err(|e| e.to_string())?;
+            if scope.len() > 256 {
+                return Err(format!(
+                    "通过 Agent 执行的 IP 扫描上限为 256 个地址（本次 {} 个），更大范围请使用左侧「IP 扫描」模块。",
+                    scope.len()
+                ));
+            }
+            let mut opts = qqhu_probe::IpScanOptions::default();
+            opts.count = 1;
+            if let Some(p) = args.get("tcp_port").and_then(|v| v.as_u64()) {
+                if (1..=65535).contains(&p) {
+                    opts.tcp_fallback_ports = vec![p as u16];
+                }
+            }
+            let cancel = Arc::new(AtomicBool::new(false));
+            let report = qqhu_probe::scan_scope(cidr, &scope, &opts, cancel, |_| {})
+                .await
+                .map_err(|e| e.to_string())?;
+            let alive: Vec<Value> = report
+                .hosts
+                .iter()
+                .filter(|h| h.alive)
+                .map(|h| {
+                    json!({
+                        "ip": h.ip,
+                        "method": h.method,
+                        "rttMs": h.rtt_ms,
+                        "openPort": h.open_port,
+                    })
+                })
+                .collect();
+            let summary = format!(
+                "{} 个地址，存活 {} 台{}",
+                report.total,
+                report.alive_count,
+                if report.cancelled { "（已取消）" } else { "" }
+            );
+            let text = serde_json::to_string_pretty(&json!({
+                "input": report.input,
+                "total": report.total,
+                "aliveCount": report.alive_count,
+                "hosts": alive,
+            }))
+            .unwrap_or_default();
+            Ok(ToolOutcome { text, summary })
+        }
+        "mac_scan" => {
+            let oui = qqhu_core::OuiDb::builtin();
+            let opts = qqhu_probe::MacScanOptions::default();
+            let cancel = Arc::new(AtomicBool::new(false));
+            let report = qqhu_probe::run_mac_scan(&opts, &oui, cancel, |_| {})
+                .await
+                .map_err(|e| e)?;
+            let summary = format!(
+                "ARP 条目 {} 条，其中在线 {} 条",
+                report.entries.len(),
+                report.entries.iter().filter(|e| e.alive == Some(true)).count()
+            );
+            Ok(ToolOutcome {
+                text: serde_json::to_string_pretty(&report).unwrap_or_default(),
+                summary,
+            })
+        }
+        "web_exposure" => {
+            let target = args
+                .get("target")
+                .and_then(|v| v.as_str())
+                .ok_or("缺少 target 参数")?;
+            let rep = qqhu_probe::webcheck::check_exposure(target, 8000)
+                .await
+                .map_err(|e| e)?;
+            let high = rep.findings.iter().filter(|f| f.severity == "high").count();
+            let summary = format!(
+                "HTTP {}，发现 {} 项（高危 {}），技术指纹 {} 个，敏感路径命中 {} 个",
+                rep.status,
+                rep.findings.len(),
+                high,
+                rep.tech.len(),
+                rep.paths.iter().filter(|p| p.interesting).count()
+            );
+            Ok(ToolOutcome {
+                text: serde_json::to_string_pretty(&rep).unwrap_or_default(),
+                summary,
+            })
+        }
+        "subdomain_enum" => {
+            let domain = args
+                .get("domain")
+                .and_then(|v| v.as_str())
+                .ok_or("缺少 domain 参数")?;
+            let rep = qqhu_probe::subdomain::enumerate(domain, 8000)
+                .await
+                .map_err(|e| e)?;
+            let summary = format!(
+                "{}：发现 {} 个子域（DNS 探测 {} 个前缀）{}",
+                rep.domain,
+                rep.entries.len(),
+                rep.dns_probed,
+                rep.crt_error
+                    .as_ref()
+                    .map(|e| format!("；crt.sh 查询失败：{e}"))
+                    .unwrap_or_default()
+            );
+            Ok(ToolOutcome {
+                text: serde_json::to_string_pretty(&rep).unwrap_or_default(),
+                summary,
+            })
+        }
+        "baseline_checklist" => {
+            let fw = args
+                .get("framework")
+                .and_then(|v| v.as_str())
+                .unwrap_or("djbh");
+            let items = qqhu_core::items_for(fw);
+            let summary = format!(
+                "{} 共 {} 项核查条目",
+                if fw == "iso27001" { "ISO 27001:2022 附录 A" } else { "等保 2.0 三级" },
+                items.len()
+            );
+            Ok(ToolOutcome {
+                text: serde_json::to_string_pretty(&items).unwrap_or_default(),
+                summary,
+            })
         }
         other => Err(format!("未知工具：{other}")),
     }

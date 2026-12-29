@@ -4,6 +4,22 @@
 > 从 4.0.0 起，本项目改用 Rust + Tauri 重写。下方 `3.x` 记录属于 Python + tkinter 实现，
 > 该实现已归档到 `legacy/python-v3` 分支，仅保留查阅。
 
+## [4.3.0] — 2026-12-29
+
+### 新增
+- **角色定位差距分析与落地清单**：新增 `docs/persona-gap-analysis.md`，对照网络工程师 / 运维工程师 / 白帽子安全工程师三种定位盘点现状能力与缺口，并逐项记录落地状态。
+- **AI Agent 工具面扩展与身份差异化**：工具面从 4 个内置工具扩展到 13 个，新增 `dns_lookup`、`mtu_probe`、`host_network_info`、`host_system_info`、`ip_scan`、`mac_scan`、`web_exposure`、`subdomain_enum`、`baseline_checklist`，按身份分配（网络工程师：规划与探测类；运维工程师：本机与基线类；白帽子：Web 暴露面、子域名枚举与基线清单），端口扫描不进入任何身份工具面；`allowed_tool_names()` 作为工具定义与运行时白名单的单一真值，系统提示词同步列出当前身份可用工具。
+- **IPv6 子网计算**：新增 `qqhu-core::subnet_v6` 与 Tauri 命令 `subnet_calc_v6`，子网计算页新增 IPv4 / IPv6 切换，支持地址或 CIDR 输入、作用域分类（全局单播 / ULA / 链路本地 / 环回 / 组播 / 文档地址）与 2^128 地址总数输出。
+- **DNS 诊断模块**：新增 `qqhu-probe::dns_tool` 与 `src/modules/DnsTool.tsx`，手写 DNS 报文编解码（无新增依赖），支持 A/AAAA/CNAME/MX/TXT/NS/SOA 记录查询、系统 DNS 与公共解析器并发对比（响应码、记录值、TTL、耗时、DNSSEC AD 位）、TXT 查询附带 SPF / DMARC 检查与结果不一致告警。
+- **Web 暴露面模块**：新增 `qqhu-probe::webcheck` 与 `src/modules/WebExposure.tsx`，只读 GET 探测安全响应头、Cookie 属性、技术栈指纹、16 条固定敏感路径与 TLS 摘要，按严重级别汇总发现项与加固建议；同页提供子域名枚举（证书透明日志 crt.sh + 44 个常见前缀 DNS 解析探测）。
+- **基线核查模块**：新增 `qqhu-core::baseline` 与 `src/modules/BaselineCheck.tsx`，内置等保 2.0 三级 20 项与 ISO 27001:2022 附录 A 14 项核查清单，支持逐项结论与核查记录、结论持久化到 `config/baseline-<framework>.json` 与 Markdown 报告导出到 `reports/baseline/`。
+- **端口扫描复测对比**：新增 `qqhu-core::portscan_diff`、Tauri 命令 `portscan_history` / `portscan_compare` 与端口扫描页「复测对比」卡片，支持选择基线与复测两份历史报告对比新增 / 消失 / 服务指纹变化端口与主机增减。
+- **本机系统状态**：新增 `qqhu-sys::system_status`（基于 `sysinfo`）、Tauri 命令 `host_system_status` 与网络诊断页「本机系统状态」卡片，展示 CPU、内存、交换区、磁盘、运行时间与进程数。
+
+### 实测
+- `cargo test --workspace`：**412 通过 / 0 失败 / 12 忽略**；真实网络用例 `dns_tool::tests::real_query_example_com`、`webcheck::tests::real_check_example_com`、`subdomain::tests::real_enum_example_com` 通过。
+- `pnpm build` 通过；`cargo check --workspace` 无告警。
+
 ## [4.2.1] — 2026-12-29
 
 ### 新增

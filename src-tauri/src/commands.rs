@@ -5,8 +5,9 @@
 //! 而是由 [`app_info`] 返回，平台差异在这里统一收敛。
 
 use qqhu_core::{
-    calc_from_cidr_combo, calc_subnet, parse_scan_scope, subdivide_ipv4_equal_children,
-    DiagnosticReport, IpScanReport, MacScanReport, OuiDb, SubnetCalcResult, MAX_SCAN_HOSTS,
+    calc_from_cidr_combo, calc_subnet, calc_subnet_v6, parse_scan_scope,
+    subdivide_ipv4_equal_children, DiagnosticReport, IpScanReport, MacScanReport, OuiDb,
+    SubnetCalcResult, SubnetV6Result, MAX_SCAN_HOSTS,
 };
 use qqhu_probe::{
     run_diagnosis as probe_run, run_mac_scan, scan_scope, DiagContext, DiagOptions, IpScanOptions,
@@ -80,6 +81,7 @@ fn available_modules(caps: &CapabilitySet) -> Vec<ModuleInfo> {
 
     push_if(&mut out, caps.network_probe, "network", "网络诊断", "wave");
     push_if(&mut out, caps.network_probe, "trace", "路径追踪", "route");
+    push_if(&mut out, caps.network_probe, "dns", "DNS 诊断", "dns");
     push_if(&mut out, caps.subnet, "subnet", "子网计算", "split");
     push_if(&mut out, caps.ip_scan, "ipScan", "IP 扫描", "radar");
     push_if(&mut out, caps.mac_scan, "macScan", "MAC 扫描", "chip");
@@ -87,6 +89,9 @@ fn available_modules(caps: &CapabilitySet) -> Vec<ModuleInfo> {
     push_if(&mut out, caps.ssl_cert, "sslCert", "SSL 证书", "shield");
     push_if(&mut out, caps.ssl_cert, "pki", "证书签发", "key");
     push_if(&mut out, caps.ssl_cert, "acme", "ACME 证书", "cloud");
+    push_if(&mut out, caps.network_probe, "webExposure", "Web 暴露面", "web");
+    // 基线核查清单为纯本地数据与报告，不依赖平台能力，恒定可用
+    out.push(module("baseline", "基线核查", "checklist"));
     #[cfg(target_os = "windows")]
     push_if(&mut out, caps.code_signing, "codeSign", "数字签名", "signature");
 
@@ -559,6 +564,12 @@ pub fn subnet_from_cidr(combo: String) -> Result<SubnetCalcResult, String> {
 #[tauri::command]
 pub fn subnet_subdivide(parent: String, child_prefix: u8, max_list: usize) -> Result<String, String> {
     subdivide_ipv4_equal_children(&parent, child_prefix, max_list).map_err(|e| e.to_string())
+}
+
+/// IPv6 子网计算：输入地址可带 `/前缀`，也可单独传 `prefix`。
+#[tauri::command]
+pub fn subnet_calc_v6(ip: String, prefix: Option<u8>) -> Result<SubnetV6Result, String> {
+    calc_subnet_v6(&ip, prefix).map_err(|e| e.to_string())
 }
 
 /// 事件名：诊断过程中的阶段文案。

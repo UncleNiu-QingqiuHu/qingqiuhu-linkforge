@@ -1,14 +1,15 @@
 //! 工具定义与命令白名单。
 //!
 //! 工具分两类：
-//! 1. **内置诊断**：直接调用本应用已有能力（子网计算 / ping / 路由追踪 / 证书检查），
-//!    结果是结构化数据，随时可用。
+//! 1. **内置诊断**：直接调用本应用已有能力（子网计算 / ping / 路由追踪 / 证书 / DNS /
+//!    MTU / 本机配置 / IP 与 MAC 扫描 / Web 暴露面 / 基线清单），结果是结构化数据。
 //! 2. **系统命令**：仅当用户显式开启后才出现在工具列表里，且只允许一组只读命令。
-//!    真正的进程启动在应用层完成，这里负责「允许什么」的判定 —— 放在独立 crate
-//!    里是为了能直接单测，不依赖 GUI。
 //!
-//! 白名单是最终防线：即使模型被诱导，也只能调到这几个只读命令。
+//! 三种执业身份的工具面按职责分配：网络工程师拿到规划与探测类工具，运维工程师拿到
+//! 本机与基线类工具，白帽子拿到 Web 暴露面与基线清单，端口扫描仍由左侧带授权协议的
+//! 模块承担，不放进 Agent 工具面 —— 安全边界靠工具面不给，不靠提示词劝阻。
 
+use crate::persona::Persona;
 use serde_json::{json, Value};
 
 /// 允许执行的程序及其参数约束。
@@ -25,11 +26,34 @@ const FORBIDDEN_FLAGS: [&str; 7] = ["-f", "/?", "-?", "-j", "-k", "-R", "-l"];
 /// `ping -n` 允许的最大次数。只读诊断不需要长时间压测。
 const MAX_PING_COUNT: u32 = 10;
 
-/// 构造工具列表。`allow_commands` 为假时不暴露 `run_command`，
-/// 模型连「我能执行命令」都不知道，比事后拒绝更干净。
-pub fn definitions(allow_commands: bool) -> Vec<Value> {
-    let mut out = vec![
-        json!({
+/// 身份可见工具清单（单一真值：`definitions` 与运行时白名单共用）。
+pub fn allowed_tool_names(persona: Persona, allow_commands: bool) -> Vec<&'static str> {
+    let mut out = vec!["subnet_calc", "ping_host", "trace_route", "check_ssl", "dns_lookup"];
+    match persona {
+        Persona::Network => {
+            out.extend(["mtu_probe", "host_network_info", "ip_scan", "mac_scan"]);
+        }
+        Persona::Ops => {
+            out.extend([
+                "mtu_probe",
+                "host_network_info",
+                "host_system_info",
+                "baseline_checklist",
+            ]);
+        }
+        Persona::WhiteHat => {
+            out.extend(["web_exposure", "subdomain_enum", "baseline_checklist"]);
+        }
+    }
+    if allow_commands {
+        out.push("run_command");
+    }
+    out
+}
+
+fn tool_schema(name: &str) -> Option<Value> {
+    let v = match name {
+        "subnet_calc" => json!({
             "type": "function",
             "function": {
                 "name": "subnet_calc",
@@ -44,7 +68,7 @@ pub fn definitions(allow_commands: bool) -> Vec<Value> {
                 }
             }
         }),
-        json!({
+        "ping_host" => json!({
             "type": "function",
             "function": {
                 "name": "ping_host",
@@ -59,7 +83,7 @@ pub fn definitions(allow_commands: bool) -> Vec<Value> {
                 }
             }
         }),
-        json!({
+        "trace_route" => json!({
             "type": "function",
             "function": {
                 "name": "trace_route",
@@ -74,7 +98,7 @@ pub fn definitions(allow_commands: bool) -> Vec<Value> {
                 }
             }
         }),
-        json!({
+        "check_ssl" => json!({
             "type": "function",
             "function": {
                 "name": "check_ssl",
@@ -89,10 +113,116 @@ pub fn definitions(allow_commands: bool) -> Vec<Value> {
                 }
             }
         }),
-    ];
-
-    if allow_commands {
-        out.push(json!({
+        "dns_lookup" => json!({
+            "type": "function",
+            "function": {
+                "name": "dns_lookup",
+                "description": "查询指定域名的 DNS 记录（A/AAAA/CNAME/MX/TXT/NS/SOA），返回记录值与 TTL、解析器响应码与耗时。检查 SPF/DMARC 时用 TXT 查询域名与 _dmarc 子域。",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "host": { "type": "string", "description": "要查询的域名，例如 example.com" },
+                        "record_type": { "type": "string", "description": "记录类型：A / AAAA / CNAME / MX / TXT / NS / SOA，默认 A" }
+                    },
+                    "required": ["host"]
+                }
+            }
+        }),
+        "mtu_probe" => json!({
+            "type": "function",
+            "function": {
+                "name": "mtu_probe",
+                "description": "探测到目标的路径 MTU，定位 PPPoE / VPN / 隧道封装导致的 MSS 与分片问题。",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "host": { "type": "string", "description": "IP 或域名" }
+                    },
+                    "required": ["host"]
+                }
+            }
+        }),
+        "host_network_info" => json!({
+            "type": "function",
+            "function": {
+                "name": "host_network_info",
+                "description": "读取本机网络配置：主机名、接口 IP/掩码/网关/DNS、默认网关与代理摘要。排查本机地址与 DNS 配置时用。",
+                "parameters": { "type": "object", "properties": {} }
+            }
+        }),
+        "host_system_info" => json!({
+            "type": "function",
+            "function": {
+                "name": "host_system_info",
+                "description": "读取本机系统状态：CPU 核数与使用率、内存与交换区、磁盘容量、运行时间与进程数。",
+                "parameters": { "type": "object", "properties": {} }
+            }
+        }),
+        "ip_scan" => json!({
+            "type": "function",
+            "function": {
+                "name": "ip_scan",
+                "description": "对单个 IPv4 / CIDR（上限 256 个地址）做 ICMP 并发探活，可指定 TCP 兜底端口；返回存活主机、判定方式与延迟。",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "cidr": { "type": "string", "description": "目标范围，例如 192.168.1.0/24 或 192.168.1.10-192.168.1.50" },
+                        "tcp_port": { "type": "integer", "description": "可选的 TCP 兜底端口，例如 80 或 443" }
+                    },
+                    "required": ["cidr"]
+                }
+            }
+        }),
+        "mac_scan" => json!({
+            "type": "function",
+            "function": {
+                "name": "mac_scan",
+                "description": "读取本机 ARP 邻居表并补充 OUI 厂商信息，返回 IP-MAC-厂商对照。",
+                "parameters": { "type": "object", "properties": {} }
+            }
+        }),
+        "web_exposure" => json!({
+            "type": "function",
+            "function": {
+                "name": "web_exposure",
+                "description": "对已授权目标做只读 Web 暴露面检查：安全响应头、Cookie 属性、技术栈指纹、常见敏感路径与 TLS 摘要。",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "target": { "type": "string", "description": "目标域名或 URL，例如 https://example.com" }
+                    },
+                    "required": ["target"]
+                }
+            }
+        }),
+        "subdomain_enum" => json!({
+            "type": "function",
+            "function": {
+                "name": "subdomain_enum",
+                "description": "枚举已授权主域的疑似子域名：查询证书透明日志（crt.sh）并对常见前缀做 DNS 解析探测，返回子域、来源与解析地址。",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "domain": { "type": "string", "description": "主域名，例如 example.com" }
+                    },
+                    "required": ["domain"]
+                }
+            }
+        }),
+        "baseline_checklist" => json!({
+            "type": "function",
+            "function": {
+                "name": "baseline_checklist",
+                "description": "返回结构化基线核查清单：等保 2.0 三级（framework=djbh）或 ISO 27001:2022 附录 A（framework=iso27001），用于逐项对照与给出核查方法。",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "framework": { "type": "string", "description": "djbh 或 iso27001，默认 djbh" }
+                    }
+                }
+            }
+        }),
+        "run_command" => json!({
             "type": "function",
             "function": {
                 "name": "run_command",
@@ -113,9 +243,18 @@ pub fn definitions(allow_commands: bool) -> Vec<Value> {
                     "required": ["program", "args"]
                 }
             }
-        }));
-    }
-    out
+        }),
+        _ => return None,
+    };
+    Some(v)
+}
+
+/// 构造当前身份可见的工具列表。
+pub fn definitions(persona: Persona, allow_commands: bool) -> Vec<Value> {
+    allowed_tool_names(persona, allow_commands)
+        .into_iter()
+        .filter_map(tool_schema)
+        .collect()
 }
 
 /// 校验待执行的命令，返回归一化后的 (程序名, 参数)。
@@ -252,34 +391,70 @@ pub fn summarize_command(output: &str) -> String {
 mod tests {
     use super::*;
 
+    fn names(persona: Persona, allow: bool) -> Vec<String> {
+        definitions(persona, allow)
+            .into_iter()
+            .filter_map(|t| {
+                t.pointer("/function/name")
+                    .and_then(|n| n.as_str())
+                    .map(str::to_string)
+            })
+            .collect()
+    }
+
     #[test]
     fn tool_list_hides_commands_by_default() {
-        let names = |allow| -> Vec<String> {
-            definitions(allow)
-                .into_iter()
-                .filter_map(|t| {
-                    t.pointer("/function/name")
-                        .and_then(|n| n.as_str())
-                        .map(str::to_string)
-                })
-                .collect()
-        };
-        let off = names(false);
+        let off = names(Persona::Network, false);
         assert!(off.contains(&"ping_host".to_string()));
         assert!(!off.contains(&"run_command".to_string()));
 
-        let on = names(true);
+        let on = names(Persona::Network, true);
         assert!(on.contains(&"run_command".to_string()));
     }
 
     #[test]
     fn every_tool_has_description_and_schema() {
-        for tool in definitions(true) {
-            let f = tool.pointer("/function").unwrap();
-            assert_eq!(tool["type"], "function");
-            assert!(!f["name"].as_str().unwrap().is_empty());
-            assert!(f["description"].as_str().unwrap().chars().count() > 10);
-            assert_eq!(f["parameters"]["type"], "object");
+        for persona in Persona::ALL {
+            for tool in definitions(persona, true) {
+                let f = tool.pointer("/function").unwrap();
+                assert_eq!(tool["type"], "function");
+                assert!(!f["name"].as_str().unwrap().is_empty());
+                assert!(f["description"].as_str().unwrap().chars().count() > 10);
+                assert_eq!(f["parameters"]["type"], "object");
+            }
+        }
+    }
+
+    /// 身份差异化：三种身份共享基础只读工具，但专属工具互不越界；
+    /// 端口扫描不进入任何身份的工具面，由左侧带授权协议的模块承担。
+    #[test]
+    fn persona_tool_sets_are_differentiated() {
+        let net = names(Persona::Network, false);
+        let ops = names(Persona::Ops, false);
+        let wh = names(Persona::WhiteHat, false);
+
+        for base in ["subnet_calc", "ping_host", "trace_route", "check_ssl", "dns_lookup"] {
+            assert!(net.contains(&base.to_string()), "网络工程师缺少 {base}");
+            assert!(ops.contains(&base.to_string()), "运维工程师缺少 {base}");
+            assert!(wh.contains(&base.to_string()), "白帽子缺少 {base}");
+        }
+
+        assert!(net.contains(&"ip_scan".to_string()));
+        assert!(net.contains(&"mac_scan".to_string()));
+        assert!(net.contains(&"mtu_probe".to_string()));
+        assert!(net.contains(&"host_network_info".to_string()));
+
+        assert!(ops.contains(&"host_network_info".to_string()));
+        assert!(ops.contains(&"baseline_checklist".to_string()));
+        assert!(!ops.contains(&"ip_scan".to_string()));
+
+        assert!(wh.contains(&"web_exposure".to_string()));
+        assert!(wh.contains(&"baseline_checklist".to_string()));
+        assert!(!wh.contains(&"ip_scan".to_string()));
+        assert!(!wh.contains(&"port_scan".to_string()));
+
+        for list in [&net, &ops, &wh] {
+            assert!(!list.contains(&"port_scan".to_string()));
         }
     }
 

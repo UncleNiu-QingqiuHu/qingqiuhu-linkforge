@@ -11,6 +11,7 @@ use std::net::IpAddr;
 
 pub mod diagnose;
 pub mod dns;
+pub mod dns_tool;
 pub mod icmp;
 pub mod ipscan;
 pub mod macscan;
@@ -18,8 +19,10 @@ pub mod mtu;
 pub mod netinfo;
 pub mod ping;
 pub mod sslcert;
+pub mod subdomain;
 pub mod tcp;
 pub mod traceroute;
+pub mod webcheck;
 
 pub use diagnose::{run_diagnosis, DiagContext, DiagOptions};
 pub use ipscan::{scan_scope, IpScanOptions, ScanProgress};

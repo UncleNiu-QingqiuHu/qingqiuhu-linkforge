@@ -14,6 +14,7 @@ import {
 } from "../lib/api";
 import { PORTSCAN_AGREEMENT_VERSION } from "../lib/portscanAgreement";
 import { AgreementModal } from "./PortScanAgreement";
+import PortScanCompare from "./PortScanCompare";
 import type {
   PortEntry,
   PortScanAgreementStatus,
@@ -879,6 +880,8 @@ export default function PortScan() {
       </section>
 
       {outcome && <ReportView outcome={outcome} reveal={(p) => void reveal(p)} />}
+
+      <PortScanCompare refreshKey={outcome?.report.taskId} />
 
       {agreement && agreementModal && (
         <AgreementModal

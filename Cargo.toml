@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/qqhu-core", "crates/qqhu-sys", "crates/qqhu-probe", "crates/qqhu-report", "crates/qqhu-portscan", "crates/qqhu-pki", "crates/qqhu-codesign", "crates/qqhu-acme", "crates/qqhu-secret", "crates/qqhu-agent", "src-tauri"]
 
 [workspace.package]
-version = "4.2.1"
+version = "4.3.0"
 edition = "2021"
 rust-version = "1.82"
 license = "MIT"
@@ -24,6 +24,7 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 anyhow = "1"
 futures-util = "0.3"
 dirs = "6"
+sysinfo = "0.40"
 encoding_rs = "0.8"
 sha2 = "0.11"
 x509-parser = "0.18"

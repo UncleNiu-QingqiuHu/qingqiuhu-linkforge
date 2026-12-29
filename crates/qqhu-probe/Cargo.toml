@@ -10,6 +10,7 @@ description = "青丘湖Linkforge —— 原生探针（ICMP / TCP），跨平�
 qqhu-core = { path = "../qqhu-core" }
 qqhu-sys = { path = "../qqhu-sys" }
 serde = { workspace = true }
+serde_json = { workspace = true }
 thiserror = { workspace = true }
 chrono = { workspace = true }
 tokio = { workspace = true }
