@@ -1958,3 +1958,659 @@ code {
   align-items: center;
   gap: 8px 18px;
 }
+
+/* ---------------------------------------------------------------- 端口扫描 */
+
+/* 端口扫描卡片标题较长：允许标题与提示换行，标题本身不被挤压成竖排 */
+.card-head.ps-head {
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.card-head.ps-head .card-title {
+  flex: none;
+  white-space: nowrap;
+}
+
+.card-head.ps-head .card-hint {
+  flex: 1 1 180px;
+}
+
+.ps-dimensions {
+  display: grid;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.ps-dimensions .segmented button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ps-dim {
+  display: flex;
+  align-items: center;
+  gap: 10px 12px;
+  flex-wrap: wrap;
+}
+
+.ps-dim-label {
+  width: 72px;
+  flex: none;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.ps-dim-note {
+  font-size: 12px;
+  color: var(--text-faint);
+  line-height: 1.6;
+}
+
+.ps-depth-desc {
+  margin: -4px 0 0 84px;
+  font-size: 12px;
+  color: var(--text-dim);
+  line-height: 1.75;
+}
+
+.ps-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.ps-deep-opts {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid rgba(var(--warning-rgb), 0.35);
+  border-radius: var(--radius);
+  background: rgba(var(--warning-rgb), 0.06);
+}
+
+.ps-note {
+  font-size: 12px;
+  color: var(--text-faint);
+  line-height: 1.75;
+}
+
+.ps-tools {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ps-tool {
+  flex: 1 1 250px;
+  display: flex;
+  gap: 9px;
+  align-items: flex-start;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+
+.ps-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-top: 6px;
+  flex: none;
+  background: var(--text-faint);
+}
+
+.ps-dot.on {
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.ps-tool-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.ps-tool-name b {
+  font-weight: 500;
+}
+
+.ps-tool-ver {
+  font-size: 11px;
+  color: var(--text-faint);
+}
+
+.ps-tool-meta {
+  font-size: 11px;
+  color: var(--text-faint);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.ps-tool-config {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--border);
+}
+
+.ps-tool-field {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+}
+
+.ps-tool-field > label {
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.ps-tool-field > input {
+  width: 100%;
+  min-width: 0;
+}
+
+.ps-headline-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ps-finding {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+  background: var(--bg);
+}
+
+.ps-finding + .ps-finding {
+  margin-top: 8px;
+}
+
+.ps-finding-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+
+.ps-finding-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.ps-finding-body {
+  font-size: 13px;
+  line-height: 1.75;
+  color: var(--text-dim);
+  overflow-wrap: anywhere;
+}
+
+.ps-finding-body + .ps-finding-body {
+  margin-top: 4px;
+}
+
+.ps-finding-body b {
+  color: var(--text-faint);
+  font-weight: 400;
+}
+
+.ps-host {
+  padding-top: 14px;
+  margin-top: 14px;
+  border-top: 1px dashed var(--border);
+}
+
+.ps-host:first-of-type {
+  padding-top: 0;
+  margin-top: 0;
+  border-top: 0;
+}
+
+.ps-host-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.ps-host-addr {
+  font-family: var(--mono);
+  font-size: 14px;
+  color: var(--text);
+}
+
+.ps-port {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+
+.ps-port + .ps-port {
+  margin-top: 8px;
+}
+
+.ps-port > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 9px 12px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.ps-port > summary::-webkit-details-marker {
+  display: none;
+}
+
+.ps-port > summary::before {
+  content: "▸";
+  flex: none;
+  font-size: 11px;
+  color: var(--text-faint);
+  transition: transform 0.12s;
+}
+
+.ps-port[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+.ps-port-id {
+  min-width: 70px;
+  font-family: var(--mono);
+  font-size: 13px;
+  color: var(--text);
+}
+
+.ps-port-svc {
+  min-width: 0;
+  font-size: 13px;
+  color: var(--text-dim);
+}
+
+.ps-port-svc b {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.ps-port-reason {
+  flex: 1 1 220px;
+  font-size: 12px;
+  color: var(--text-faint);
+  overflow-wrap: anywhere;
+}
+
+.ps-port-body {
+  display: grid;
+  gap: 10px;
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--border);
+}
+
+.ps-kv {
+  display: grid;
+  grid-template-columns: 78px minmax(0, 1fr);
+  gap: 6px 12px;
+  align-items: start;
+  font-size: 13px;
+  line-height: 1.75;
+}
+
+.ps-kv .k {
+  padding-top: 1px;
+  font-size: 12px;
+  color: var(--text-faint);
+}
+
+.ps-kv > span:not(.k) {
+  color: var(--text-dim);
+  overflow-wrap: anywhere;
+}
+
+.ps-stage {
+  padding: 2px 0 2px 12px;
+  border-left: 2px solid var(--border-strong);
+}
+
+.ps-stage + .ps-stage {
+  margin-top: 14px;
+}
+
+.ps-stage-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ps-stage-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.ps-stage-summary {
+  margin-top: 5px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--text-dim);
+  overflow-wrap: anywhere;
+}
+
+.ps-stage-cmd {
+  margin-top: 5px;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-faint);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ps-stage-detail {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.ps-stage-detail > summary {
+  cursor: pointer;
+  color: var(--text-faint);
+}
+
+@media (max-width: 1100px) {
+  .ps-depth-desc {
+    margin-left: 0;
+  }
+}
+
+/* ---------------------------------------------------------------- 端口扫描：授权协议 */
+
+.ps-agreement-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+
+.ps-agreement-bar.ok {
+  border-color: rgba(var(--accent-rgb), 0.35);
+  background: var(--accent-soft);
+}
+
+.ps-agreement-bar.locked {
+  border-color: rgba(var(--warning-rgb), 0.4);
+  background: rgba(var(--warning-rgb), 0.07);
+}
+
+.ps-agreement-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.ps-agreement-meta {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-dim);
+  overflow-wrap: anywhere;
+}
+
+.ps-agreement-actions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.ps-modal-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.58);
+  backdrop-filter: blur(2px);
+}
+
+.ps-modal {
+  display: flex;
+  flex-direction: column;
+  width: min(760px, 100%);
+  max-height: min(88vh, 780px);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+
+.ps-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 18px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.ps-modal-title-wrap {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+}
+
+.ps-modal-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.ps-modal-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.ps-modal-ver {
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text-faint);
+}
+
+.ps-modal-sub {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-dim);
+}
+
+.ps-modal-accepted {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 18px;
+  border-bottom: 1px solid var(--border);
+  background: var(--accent-soft);
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.ps-modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 20px;
+  font-size: 13px;
+  line-height: 1.9;
+  color: var(--text-dim);
+  outline: none;
+}
+
+.ps-modal-body:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.ps-agreement-p {
+  margin: 0 0 10px;
+  overflow-wrap: anywhere;
+}
+
+.ps-agreement-sec {
+  margin-top: 14px;
+}
+
+.ps-agreement-sec h4 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.ps-agreement-end {
+  margin-top: 16px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-faint);
+}
+
+.ps-modal-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 18px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-elev);
+}
+
+.ps-agree-check {
+  flex: 1 1 260px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-dim);
+}
+
+.ps-agree-check.disabled {
+  color: var(--text-faint);
+}
+
+.ps-modal-actions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.ps-modal-tip {
+  padding: 0 18px 12px;
+  background: var(--bg-elev);
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--text-faint);
+}
+
+@media (max-width: 640px) {
+  .ps-modal-mask {
+    padding: 12px;
+  }
+
+  .ps-modal-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
+
+/* 端口扫描：外部工具下载指引 */
+
+.ps-tool-download {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+.ps-link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border: 1px solid rgba(var(--accent-rgb), 0.45);
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.ps-link-btn:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.ps-link-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.ps-tool-url {
+  font-size: 11px;
+  color: var(--text-faint);
+  overflow-wrap: anywhere;
+}
+
+.ps-tool-guide {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border);
+  font-size: 12px;
+  line-height: 1.75;
+  color: var(--text-dim);
+  overflow-wrap: anywhere;
+}

@@ -4,6 +4,7 @@ pub mod agent;
 pub mod codesign;
 pub mod commands;
 pub mod paths;
+pub mod portscan;
 pub mod renewal;
 pub mod tray;
 pub mod updater;
@@ -15,6 +16,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(commands::ScanState::default())
+        .manage(portscan::PortScanState::default())
         .manage(renewal::RenewalState::default())
         .manage(agent::AgentState::default())
         .setup(|app| {
@@ -92,6 +94,13 @@ pub fn run() {
             commands::ip_scan_export_csv,
             commands::mac_scan_run,
             commands::mac_scan_export_csv,
+            portscan::portscan_agreement,
+            portscan::portscan_accept_agreement,
+            portscan::portscan_revoke_agreement,
+            portscan::portscan_tools,
+            portscan::portscan_set_tool_path,
+            portscan::portscan_start,
+            portscan::portscan_cancel,
             agent::agent_config,
             agent::agent_save_model,
             agent::agent_delete_model,

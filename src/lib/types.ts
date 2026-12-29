@@ -17,6 +17,7 @@ export interface CapabilitySet {
   subnet: CapabilityLevel;
   ipScan: CapabilityLevel;
   macScan: CapabilityLevel;
+  portScan: CapabilityLevel;
   dhcp: CapabilityLevel;
   switchConsole: CapabilityLevel;
   database: CapabilityLevel;
@@ -250,6 +251,164 @@ export interface IpScanRequest {
   timeoutMs: number;
   concurrency: number;
   tcpPorts: number[];
+}
+
+// ---------------------------------------------------------------- 端口扫描
+
+export type ScanDepth = "discover" | "service" | "deep";
+export type PortScopeKind = "top1000" | "full" | "custom";
+export type RiskLevel = "info" | "low" | "medium" | "high" | "critical";
+
+export interface PortScanAgreementStatus {
+  /** 当前协议版本 */
+  version: string;
+  /** 是否已同意当前版本（旧版本同意记录不算） */
+  accepted: boolean;
+  acceptedVersion: string;
+  acceptedAt: string;
+  hostname: string;
+  username: string;
+}
+
+export interface ToolStatus {
+  key: string;
+  name: string;
+  available: boolean;
+  path: string;
+  version: string;
+  requiredFor: string;
+  hint: string;
+  /** 官方下载 / 发布页地址 */
+  downloadUrl: string;
+  /** 下载安装与路径配置指引 */
+  installGuide: string;
+}
+
+export interface ScanScriptOutput {
+  id: string;
+  output: string;
+}
+
+export interface FscanServiceInfo {
+  service: string;
+  product: string;
+  os: string;
+  banner: string;
+  plugin: string;
+}
+
+export interface PortEntry {
+  port: number;
+  protocol: string;
+  state: string;
+  service: string;
+  product: string;
+  version: string;
+  extraInfo: string;
+  cpe: string[];
+  scripts: ScanScriptOutput[];
+  fscan: FscanServiceInfo | null;
+  serviceName: string;
+  description: string;
+  risk: RiskLevel;
+  riskReason: string;
+  advice: string;
+  source: string;
+  notes: string[];
+}
+
+export interface HostResult {
+  address: string;
+  hostname: string;
+  osGuess: string;
+  ports: PortEntry[];
+}
+
+export interface ScanFinding {
+  level: RiskLevel;
+  source: string;
+  kind: string;
+  title: string;
+  target: string;
+  port: number | null;
+  detail: string;
+  advice: string;
+}
+
+export interface StageRecord {
+  key: string;
+  title: string;
+  tool: string;
+  command: string;
+  /** ok / skipped / warning / failed */
+  status: string;
+  durationMs: number;
+  summary: string;
+  outputFile: string;
+  outputExcerpt: string;
+}
+
+export interface PortScanParams {
+  target: string;
+  targetDisplay: string;
+  depth: ScanDepth;
+  portScope: PortScopeKind;
+  customPorts: string;
+  portSpecDesc: string;
+  batchSize: number;
+  timeoutMs: number;
+  fscanPoc: boolean;
+  authorized: boolean;
+  agreementVersion: string;
+  agreementAcceptedAt: string;
+}
+
+export interface PortScanSummary {
+  headline: string;
+  hostCount: number;
+  openPortCount: number;
+  serviceCount: number;
+  highRiskCount: number;
+  findingCount: number;
+  overallRisk: RiskLevel;
+  bullets: string[];
+}
+
+export interface PortScanReport {
+  taskId: string;
+  target: string;
+  startedAt: string;
+  durationMs: number;
+  params: PortScanParams;
+  tools: ToolStatus[];
+  stages: StageRecord[];
+  hosts: HostResult[];
+  findings: ScanFinding[];
+  summary: PortScanSummary;
+  warnings: string[];
+}
+
+export interface PortScanOutcome {
+  report: PortScanReport;
+  reportPath: string;
+  reportDir: string;
+}
+
+export interface PortScanProgress {
+  stage: string;
+  message: string;
+}
+
+export interface PortScanRequest {
+  target: string;
+  depth: ScanDepth;
+  portScope: PortScopeKind;
+  customPorts: string;
+  batchSize: number;
+  timeoutMs: number;
+  fscanPoc: boolean;
+  authorized: boolean;
+  agreementVersion: string;
 }
 
 // ---------------------------------------------------------------- MAC 扫描

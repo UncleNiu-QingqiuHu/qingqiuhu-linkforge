@@ -9,6 +9,7 @@ import NetworkDiag from "./modules/NetworkDiag";
 import RouteTrace from "./modules/RouteTrace";
 import IpScan from "./modules/IpScan";
 import MacScan from "./modules/MacScan";
+import PortScan from "./modules/PortScan";
 import SslCert from "./modules/SslCert";
 import PkiCerts from "./modules/PkiCerts";
 import AcmeCert from "./modules/AcmeCert";
@@ -52,6 +53,11 @@ const VIEWS: Record<string, ModuleView> = {
     title: "MAC 扫描",
     desc: "本机 ARP 邻居表、厂商识别与 IP-MAC 对照",
     render: () => <MacScan />,
+  },
+  portScan: {
+    title: "端口扫描",
+    desc: "RustScan / Nmap / fscan 组合扫描与详细说明报告",
+    render: () => <PortScan />,
   },
   sslCert: {
     title: "SSL 证书",

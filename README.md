@@ -24,6 +24,7 @@ Windows / macOS / Linux 桌面网络工作台，Rust + Tauri 2 + React 实现。
 | 诊断报告（Markdown 归档 + 历史对比） | 已完成 |
 | IP 扫描（并发探活 / TCP 兜底 / CSV 导出） | 已完成 |
 | MAC 扫描（ARP 邻居表 / OUI 厂商 / CSV 导出） | 已完成 |
+| 端口扫描（RustScan / Nmap / fscan 多维度组合、详细说明报告） | 已完成 |
 | SSL 证书检查（信任链 / 有效期 / SAN / 指纹） | 已完成 |
 | 路径追踪（Traceroute）与路径 MTU 探测 | 已完成 |
 | 私有 CA 与证书签发（PEM / PFX 导出） | 已完成 |
@@ -80,6 +81,14 @@ cargo test        # 跑 Rust 单测
   并在目标目录留下 `MIGRATED.txt` 说明来源。原目录不删除，确认无误后可自行清理。
 - `QQHU_DATA_DIR` 环境变量可强制指定数据根目录（测试与特殊部署用）。
 
+## 端口扫描
+
+`端口扫描` 模块通过 RustScan（端口发现）、Nmap（服务与版本识别，`-sV -sC`）与 fscan（服务插件与 POC 验证，`-nobr` 禁用爆破）三段式外部工具链执行扫描，支持单个 IPv4 / CIDR / IP 区间 / 域名目标、常用端口（Top 1000）/ 全端口 / 自定义端口以及端口发现 / 服务识别 / 深度验证三种深度组合。
+
+- **用户授权协议**：进入页面后若尚未同意当前版本（v1.0）的《端口扫描用户授权协议》，会弹出阻塞式协议弹窗，必须滚动阅读至协议底部并勾选同意后才能执行任何深度的扫描，点击「不同意」则页面保持锁定；同意后记录协议版本、同意时间、主机名与用户名到数据目录 `config/portscan.json`，并在每次扫描报告中写入协议版本与同意时间留痕，后端扫描入口同样校验协议版本与本机同意记录，无法通过直接调用命令绕过；协议正文更新时版本号升级，旧同意记录自动失效并要求重新同意，页面也支持查看协议与撤回同意。
+- **外部工具**：自动探测随包 `ThirdParty/` 目录、`PATH`、常见安装路径（含 `D://DevEnv//cybersecurity`）与环境变量 `QQHU_RUSTSCAN` / `QQHU_NMAP` / `QQHU_FSCAN`；也可在页面「配置路径」中填写可执行文件绝对路径，保存在数据目录 `config/portscan.json`。未检测到工具时，工具卡片会给出该工具官方下载页链接（RustScan Releases、nmap.org 下载页、fscan Releases）以及对应的下载安装与路径配置指引，点击链接通过系统默认浏览器打开，打开失败时自动把地址复制到剪贴板，页面不会自动下载或执行任何安装程序。
+- **报告**：每次扫描在 `reports/portscan/<任务编号>/` 下落盘 `report.md`（结论摘要、方法说明、风险等级定义、逐主机逐端口服务说明/风险分析/加固建议、风险发现、附录）与 `report.json`，并在 `raw/` 保留三类工具的原始输出与 `commands.txt` 命令执行记录。**深度验证会执行主动 POC 探测，仅在同意《端口扫描用户授权协议》后才允许执行。**
+
 ## 在线更新
 
 应用内置基于 Tauri 官方 updater 插件的在线更新能力，由 Rust 侧统一完成版本检查、安装包下载、minisign 签名校验与安装调度，前端只在「关于」页展示状态并提供确认入口；完整方案、状态机、配置与发布清单见 [docs/online-update.md](docs/online-update.md)。
@@ -112,6 +121,7 @@ cargo test        # 跑 Rust 单测
 │   ├── qqhu-core/          # 领域模型 / 子网计算 / 质量评分 / 扫描范围解析（零平台依赖）
 │   ├── qqhu-sys/           # 平台抽象层：HostPlatform trait + 能力矩阵 + ARP 采集
 │   ├── qqhu-probe/         # 原生探针：ICMP / TCP / DNS / IP 扫描 / 诊断编排
+│   ├── qqhu-portscan/      # 端口扫描编排：RustScan / Nmap / fscan 解析与详细报告
 │   ├── qqhu-report/        # Markdown 报告渲染 / 历史索引与对比
 │   ├── qqhu-pki/           # 私有 CA 与证书签发（PEM / PFX）
 │   ├── qqhu-codesign/      # Windows 数字签名（Authenticode / RFC 3161，纯 Rust）

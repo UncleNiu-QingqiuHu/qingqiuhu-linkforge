@@ -414,6 +414,12 @@ pub fn macscan_dir() -> PathBuf {
     subdir(&report_root(), "macscan")
 }
 
+/// 端口扫描报告目录：`reports/portscan/`，每个任务一个子目录，内含
+/// `report.md`、`report.json` 与 `raw/` 原始工具输出。
+pub fn portscan_dir() -> PathBuf {
+    subdir(&report_root(), "portscan")
+}
+
 /// 诊断报告目录：`reports/diagnosis/`。
 pub fn diagnosis_dir() -> PathBuf {
     subdir(&report_root(), "diagnosis")

@@ -3450,7 +3450,7 @@ dependencies = [
 
 [[package]]
 name = "qqhu-acme"
-version = "4.0.2"
+version = "4.1.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -3473,7 +3473,7 @@ dependencies = [
 
 [[package]]
 name = "qqhu-agent"
-version = "4.0.2"
+version = "4.1.0"
 dependencies = [
  "chrono",
  "dirs 6.0.0",
@@ -3491,7 +3491,7 @@ dependencies = [
 
 [[package]]
 name = "qqhu-app"
-version = "4.0.2"
+version = "4.1.0"
 dependencies = [
  "chrono",
  "dirs 6.0.0",
@@ -3501,6 +3501,7 @@ dependencies = [
  "qqhu-codesign",
  "qqhu-core",
  "qqhu-pki",
+ "qqhu-portscan",
  "qqhu-probe",
  "qqhu-report",
  "qqhu-sys",
@@ -3519,7 +3520,7 @@ dependencies = [
 
 [[package]]
 name = "qqhu-codesign"
-version = "4.0.2"
+version = "4.1.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -3543,7 +3544,7 @@ dependencies = [
 
 [[package]]
 name = "qqhu-core"
-version = "4.0.2"
+version = "4.1.0"
 dependencies = [
  "chrono",
  "serde",
@@ -3554,7 +3555,7 @@ dependencies = [
 
 [[package]]
 name = "qqhu-pki"
-version = "4.0.2"
+version = "4.1.0"
 dependencies = [
  "chrono",
  "p12",
@@ -3570,8 +3571,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "qqhu-portscan"
+version = "4.1.0"
+dependencies = [
+ "chrono",
+ "encoding_rs",
+ "qqhu-core",
+ "quick-xml",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "qqhu-probe"
-version = "4.0.2"
+version = "4.1.0"
 dependencies = [
  "chrono",
  "libc",
@@ -3595,7 +3611,7 @@ dependencies = [
 
 [[package]]
 name = "qqhu-report"
-version = "4.0.2"
+version = "4.1.0"
 dependencies = [
  "chrono",
  "qqhu-core",
@@ -3607,7 +3623,7 @@ dependencies = [
 
 [[package]]
 name = "qqhu-secret"
-version = "4.0.2"
+version = "4.1.0"
 dependencies = [
  "keyring",
  "thiserror 2.0.21",
@@ -3615,7 +3631,7 @@ dependencies = [
 
 [[package]]
 name = "qqhu-sys"
-version = "4.0.2"
+version = "4.1.0"
 dependencies = [
  "libc",
  "qqhu-core",

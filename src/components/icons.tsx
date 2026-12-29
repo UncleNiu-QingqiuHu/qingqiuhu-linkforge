@@ -39,6 +39,14 @@ const PATHS: Record<string, ReactNode> = {
     </>
   ),
 
+  // 端口扫描：NIC 端口排针
+  ports: (
+    <>
+      <rect x="3" y="6" width="18" height="12" rx="2" />
+      <path d="M7 10v4M10.5 10v4M13.5 10v4M17 10v4" />
+    </>
+  ),
+
   // 路径追踪：两点之间的折线路径
   route: (
     <>

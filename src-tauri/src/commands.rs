@@ -83,6 +83,7 @@ fn available_modules(caps: &CapabilitySet) -> Vec<ModuleInfo> {
     push_if(&mut out, caps.subnet, "subnet", "子网计算", "split");
     push_if(&mut out, caps.ip_scan, "ipScan", "IP 扫描", "radar");
     push_if(&mut out, caps.mac_scan, "macScan", "MAC 扫描", "chip");
+    push_if(&mut out, caps.port_scan, "portScan", "端口扫描", "ports");
     push_if(&mut out, caps.ssl_cert, "sslCert", "SSL 证书", "shield");
     push_if(&mut out, caps.ssl_cert, "pki", "证书签发", "key");
     push_if(&mut out, caps.ssl_cert, "acme", "ACME 证书", "cloud");

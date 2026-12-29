@@ -4,6 +4,19 @@
 > 从 4.0.0 起，本项目改用 Rust + Tauri 重写。下方 `3.x` 记录属于 Python + tkinter 实现，
 > 该实现已归档到 `legacy/python-v3` 分支，仅保留查阅。
 
+## [4.1.0] — 2026-12-29
+
+### 新增
+- **端口扫描模块**：左侧导航在「MAC 扫描」之后新增「端口扫描」，以 RustScan 端口发现、Nmap 服务与版本识别（`-sV -sC`）和 fscan 深度验证（`-nobr` 禁用爆破、`-np` 关闭 ping）组成三阶段工具链，支持 IPv4 / CIDR / IP 区间 / 域名目标与常用端口、全端口、自定义端口范围，并可选择端口发现、服务识别、深度验证三种深度组合；新增 `qqhu-core::portscan` 模型与输入解析、`qqhu-portscan` 编排与解析 crate、`src-tauri/src/portscan.rs` 命令模块以及前端 `src/modules/PortScan.tsx` 页面，能力矩阵新增 `portScan` 字段。
+- **详细扫描报告**：每次扫描在数据目录 `reports/portscan/<任务编号>/` 下落盘 `report.md`、`report.json` 与 `raw/` 原始输出（RustScan 文本、Nmap XML、fscan JSON 与日志、`commands.txt` 命令留痕），报告包含结论摘要、风险分布、三阶段执行记录与命令、方法说明、风险等级定义、逐主机逐端口的服务说明/风险分析/加固建议、结构化风险发现清单与声明。
+- **工具探测与路径配置**：按配置覆盖、环境变量 `QQHU_RUSTSCAN` / `QQHU_NMAP` / `QQHU_FSCAN`、随包 `ThirdParty`、`PATH` 与常见安装路径的顺序探测 RustScan、Nmap、fscan，页面「配置路径」可填写可执行文件绝对路径并保存到 `config/portscan.json`，缺失工具时对应扫描深度自动禁用并给出提示。
+- **端口扫描用户授权协议**：新增《端口扫描用户授权协议》v1.0（`src/lib/portscanAgreement.ts` 与 `src/modules/PortScanAgreement.tsx`），未同意当前版本时进入页面即弹出阻塞弹窗，须滚动阅读至底部并勾选后才能同意，支持查看协议、撤回同意与版本升级后重新同意；后端 `scan()` 对所有深度校验协议版本一致且本机存在同意记录（`config/portscan.json` 的 `agreement` 字段记录版本、同意时间、主机名与用户名），同意留痕写入扫描报告并新增 `portscan_agreement`、`portscan_accept_agreement`、`portscan_revoke_agreement` 三个 Tauri 命令。
+- **外部工具下载指引**：`ToolStatus` 新增 `downloadUrl` 与 `installGuide` 字段，工具卡片展示 RustScan Releases、nmap.org 下载页与 fscan Releases 三个官方链接及对应的下载安装、路径配置与环境变量步骤，经 `openUrl` 调用系统浏览器打开，失败时复制链接并在卡片内提示。
+
+### 实测
+- `cargo test`：工作区 359 通过 / 0 失败 / 5 忽略，其中 `qqhu-portscan` 20 项单测通过（含目标与端口解析、RustScan/Nmap XML/fscan JSON 解析、知识库风险分级、报告渲染、工具配置、授权协议门禁与下载指引），两条真实工具回环用例（`127.0.0.1` 深度验证与无开放端口分支）手动执行通过，前者报告含「已同意《端口扫描用户授权协议》v1.0（同意时间 …）」留痕。
+- `pnpm build`：TypeScript 类型检查与 Vite 构建通过；浏览器预览确认端口扫描菜单、授权协议弹窗滚动解锁与持久化、工具卡片下载链接与安装指引展示正常。
+
 ## [4.0.2] — 2026-12-25
 
 ### 新增

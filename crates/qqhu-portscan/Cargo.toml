@@ -1,0 +1,19 @@
+[package]
+name = "qqhu-portscan"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "青丘湖Linkforge —— 端口扫描编排（RustScan / Nmap / fscan 外部工具链与报告生成）"
+
+[dependencies]
+qqhu-core = { path = "../qqhu-core" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+chrono = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+encoding_rs = { workspace = true }
+quick-xml = "0.42"

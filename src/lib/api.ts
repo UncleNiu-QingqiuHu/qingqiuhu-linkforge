@@ -18,6 +18,11 @@ import type {
   MacScanProgress,
   MacScanReport,
   MacScanRequest,
+  PortScanAgreementStatus,
+  PortScanOutcome,
+  PortScanProgress,
+  PortScanRequest,
+  ToolStatus,
   CaMeta,
   CaSpec,
   CertMeta,
@@ -40,6 +45,7 @@ import type {
   UpdateConfig,
   UpdateStatus,
 } from "./types";
+import { PORTSCAN_AGREEMENT_VERSION } from "./portscanAgreement";
 
 /** 是否运行在 Tauri 容器内。浏览器直接 `pnpm dev` 时为 false。 */
 export const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -57,6 +63,7 @@ const BROWSER_INFO: AppInfo = {
     subnet: "full",
     ipScan: "full",
     macScan: "full",
+    portScan: "full",
     dhcp: "full",
     switchConsole: "full",
     database: "full",
@@ -74,6 +81,7 @@ const BROWSER_INFO: AppInfo = {
     { key: "subnet", label: "子网计算", icon: "split" },
     { key: "ipScan", label: "IP 扫描", icon: "radar" },
     { key: "macScan", label: "MAC 扫描", icon: "chip" },
+    { key: "portScan", label: "端口扫描", icon: "ports" },
     { key: "sslCert", label: "SSL 证书", icon: "shield" },
     { key: "about", label: "关于", icon: "info" },
     { key: "license", label: "许可", icon: "doc" },
@@ -244,6 +252,132 @@ export async function onMacScanProgress(
 ): Promise<() => void> {
   if (!isTauri) return () => undefined;
   return listen<MacScanProgress>("macscan-progress", (e) => handler(e.payload));
+}
+
+// ---------------------------------------------------------------- 端口扫描
+
+const BROWSER_TOOLS: ToolStatus[] = [
+  {
+    key: "rustscan",
+    name: "RustScan",
+    available: false,
+    path: "",
+    version: "",
+    requiredFor: "端口发现与服务识别必需",
+    hint: "浏览器预览模式（未连接 Rust 后端）",
+    downloadUrl: "https://github.com/bee-san/RustScan/releases",
+    installGuide:
+      "打开 GitHub Releases 页面下载 Windows 版压缩包（rustscan_*_windows.zip 或带 windows 标识的资产），解压得到 rustscan.exe，然后在页面「配置路径」中填入该 exe 的绝对路径；也可以把 rustscan.exe 放到 PATH 中，或设置环境变量 QQHU_RUSTSCAN 指向它。",
+  },
+  {
+    key: "nmap",
+    name: "Nmap",
+    available: false,
+    path: "",
+    version: "",
+    requiredFor: "服务识别与深度验证必需",
+    hint: "浏览器预览模式（未连接 Rust 后端）",
+    downloadUrl: "https://nmap.org/download.html",
+    installGuide:
+      "打开 nmap.org 下载页获取 Windows 自安装版（nmap-*-setup.exe）并按向导安装，默认位于 Program Files (x86)\\Nmap；也可以直接使用随包 ThirdParty\\Nmap 便携目录，页面仍未识别时在「配置路径」中填入 nmap.exe 的绝对路径，或设置环境变量 QQHU_NMAP。",
+  },
+  {
+    key: "fscan",
+    name: "fscan",
+    available: false,
+    path: "",
+    version: "",
+    requiredFor: "深度验证必需",
+    hint: "浏览器预览模式（未连接 Rust 后端）",
+    downloadUrl: "https://github.com/shadow1ng/fscan/releases",
+    installGuide:
+      "打开 GitHub Releases 页面下载与系统匹配的压缩包（Windows 选文件名含 windows 的资产，通常为 fscan_*_windows_amd64.zip），解压得到 fscan.exe，在页面「配置路径」中填入该 exe 的绝对路径，或设置环境变量 QQHU_FSCAN；fscan 属于主动探测工具，请仅在已获授权的环境使用。",
+  },
+];
+
+const BROWSER_AGREEMENT_KEY = "qqhu.portscan.agreement";
+
+function localTimestamp(d = new Date()): string {
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+
+/** 浏览器预览模式：同意记录退化为 localStorage，仅用于界面验证。 */
+function browserAgreement(): PortScanAgreementStatus {
+  let rec: { version?: string; acceptedAt?: string } | null = null;
+  try {
+    rec = JSON.parse(localStorage.getItem(BROWSER_AGREEMENT_KEY) ?? "null");
+  } catch {
+    rec = null;
+  }
+  const accepted = !!rec && rec.version === PORTSCAN_AGREEMENT_VERSION;
+  return {
+    version: PORTSCAN_AGREEMENT_VERSION,
+    accepted,
+    acceptedVersion: rec?.version ?? "",
+    acceptedAt: accepted ? (rec?.acceptedAt ?? "") : "",
+    hostname: accepted ? "browser-preview" : "",
+    username: accepted ? "browser-preview" : "",
+  };
+}
+
+/** 读取《端口扫描用户授权协议》当前状态与同意留痕。 */
+export async function portScanAgreement(): Promise<PortScanAgreementStatus> {
+  if (!isTauri) return browserAgreement();
+  return invoke<PortScanAgreementStatus>("portscan_agreement");
+}
+
+/** 记录用户同意当前版本的授权协议；后端会校验版本一致后落盘留痕。 */
+export async function portScanAcceptAgreement(version: string): Promise<PortScanAgreementStatus> {
+  if (!isTauri) {
+    if (version !== PORTSCAN_AGREEMENT_VERSION) {
+      throw new Error("授权协议版本不一致，请刷新页面后重新阅读并同意。");
+    }
+    localStorage.setItem(
+      BROWSER_AGREEMENT_KEY,
+      JSON.stringify({ version, acceptedAt: localTimestamp() }),
+    );
+    return browserAgreement();
+  }
+  return invoke<PortScanAgreementStatus>("portscan_accept_agreement", { version });
+}
+
+/** 撤回授权协议同意记录；撤回后需重新同意才能扫描。 */
+export async function portScanRevokeAgreement(): Promise<PortScanAgreementStatus> {
+  if (!isTauri) {
+    localStorage.removeItem(BROWSER_AGREEMENT_KEY);
+    return browserAgreement();
+  }
+  return invoke<PortScanAgreementStatus>("portscan_revoke_agreement");
+}
+
+export async function portScanTools(): Promise<ToolStatus[]> {
+  if (!isTauri) return BROWSER_TOOLS;
+  return invoke<ToolStatus[]>("portscan_tools");
+}
+
+/** 保存单个工具路径（空串恢复自动探测），返回最新工具状态列表。 */
+export async function portScanSetToolPath(key: string, path: string): Promise<ToolStatus[]> {
+  if (!isTauri) throw new Error("工具配置需要 Rust 后端，请在 Tauri 窗口中运行。");
+  return invoke<ToolStatus[]>("portscan_set_tool_path", { key, path });
+}
+
+export async function startPortScan(req: PortScanRequest): Promise<PortScanOutcome> {
+  if (!isTauri) throw new Error("端口扫描需要 Rust 后端，请在 Tauri 窗口中运行。");
+  return invoke<PortScanOutcome>("portscan_start", { req });
+}
+
+export async function cancelPortScan(): Promise<void> {
+  if (!isTauri) return;
+  await invoke("portscan_cancel");
+}
+
+/** 订阅端口扫描阶段进度，返回取消订阅函数。 */
+export async function onPortScanProgress(
+  handler: (p: PortScanProgress) => void,
+): Promise<() => void> {
+  if (!isTauri) return () => undefined;
+  return listen<PortScanProgress>("portscan-progress", (e) => handler(e.payload));
 }
 
 /** 路径追踪：逐跳结果通过事件推送，最终返回完整报告。 */
