@@ -93,10 +93,9 @@ const BROWSER_INFO: AppInfo = {
   modules: [
     { key: "network", label: "网络诊断", icon: "wave" },
     { key: "subnet", label: "子网计算", icon: "split" },
-    { key: "ipScan", label: "IP 扫描", icon: "radar" },
-    { key: "macScan", label: "MAC 扫描", icon: "chip" },
+    { key: "ipMacScan", label: "IP 与 MAC 扫描", icon: "radar" },
     { key: "portScan", label: "端口扫描", icon: "ports" },
-    { key: "sslCert", label: "SSL 证书", icon: "shield" },
+    { key: "certCenter", label: "证书管理", icon: "shield" },
     { key: "about", label: "关于", icon: "info" },
     { key: "license", label: "许可", icon: "doc" },
   ],

@@ -6,15 +6,11 @@ import { appInfo, isTauri } from "./lib/api";
 import type { AppInfo } from "./lib/types";
 import SubnetCalc from "./modules/SubnetCalc";
 import NetworkDiag from "./modules/NetworkDiag";
-import RouteTrace from "./modules/RouteTrace";
-import DnsTool from "./modules/DnsTool";
+import PathDns from "./modules/PathDns";
 import LocalConnections from "./modules/LocalConnections";
-import IpScan from "./modules/IpScan";
-import MacScan from "./modules/MacScan";
+import IpMacScan from "./modules/IpMacScan";
 import PortScan from "./modules/PortScan";
-import SslCert from "./modules/SslCert";
-import PkiCerts from "./modules/PkiCerts";
-import AcmeCert from "./modules/AcmeCert";
+import CertCenter from "./modules/CertCenter";
 import WebExposure from "./modules/WebExposure";
 import BaselineCheck from "./modules/BaselineCheck";
 import CodeSign from "./modules/CodeSign";
@@ -38,15 +34,10 @@ const VIEWS: Record<string, ModuleView> = {
     desc: "连通性、时延、丢包与端口可达性",
     render: () => <NetworkDiag />,
   },
-  trace: {
-    title: "路径追踪",
-    desc: "逐跳定位断点，并探测路径 MTU",
-    render: () => <RouteTrace />,
-  },
-  dns: {
-    title: "DNS 诊断",
-    desc: "记录类型查询、多解析器对比与 SPF / DMARC 检查",
-    render: () => <DnsTool />,
+  pathDns: {
+    title: "路径与 DNS 诊断",
+    desc: "逐跳路径与 MTU 探测、DNS 记录查询与多解析器对比",
+    render: () => <PathDns />,
   },
   connections: {
     title: "本机连接",
@@ -58,35 +49,20 @@ const VIEWS: Record<string, ModuleView> = {
     desc: "IPv4 网段推导、可用主机区间与等长划分",
     render: () => <SubnetCalc />,
   },
-  ipScan: {
-    title: "IP 扫描",
-    desc: "网段并发探活、TCP 兜底判定与结果导出",
-    render: () => <IpScan />,
-  },
-  macScan: {
-    title: "MAC 扫描",
-    desc: "本机 ARP 邻居表、厂商识别与 IP-MAC 对照",
-    render: () => <MacScan />,
+  ipMacScan: {
+    title: "IP 与 MAC 扫描",
+    desc: "网段并发探活、ARP 邻居表、厂商识别与 IP-MAC 对照",
+    render: () => <IpMacScan />,
   },
   portScan: {
     title: "端口扫描",
     desc: "RustScan / Nmap / fscan 组合扫描与详细说明报告",
     render: () => <PortScan />,
   },
-  sslCert: {
-    title: "SSL 证书",
-    desc: "证书链检查、有效期与信任校验",
-    render: () => <SslCert />,
-  },
-  pki: {
-    title: "证书签发",
-    desc: "私有 CA 与内网证书签发、PEM / PFX 导出",
-    render: () => <PkiCerts />,
-  },
-  acme: {
-    title: "ACME 证书",
-    desc: "Let's Encrypt 免费证书（DNS-01 验证）",
-    render: () => <AcmeCert />,
+  certCenter: {
+    title: "证书管理",
+    desc: "证书链检查、私有 CA 签发与 ACME 证书管理",
+    render: () => <CertCenter />,
   },
   webExposure: {
     title: "Web 暴露面",

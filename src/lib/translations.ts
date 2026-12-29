@@ -5,6 +5,13 @@
  */
 export const EN: Record<string, string> = {
   // ---------------------------------------------------------------- 通用与框架
+  "路径与 DNS 诊断": "Path & DNS Diagnostics",
+  "逐跳路径与 MTU 探测、DNS 记录查询与多解析器对比": "Hop-by-hop path and MTU probing, DNS record lookups and multi-resolver comparison",
+  "IP 与 MAC 扫描": "IP & MAC Scan",
+  "网段并发探活、ARP 邻居表、厂商识别与 IP-MAC 对照": "Concurrent host probing, ARP neighbor table, vendor lookup and IP-MAC mapping",
+  "证书管理": "Certificate Management",
+  "证书链检查、私有 CA 签发与 ACME 证书管理": "Certificate chain checks, private CA issuance and ACME certificate management",
+  "模块视图": "Module views",
   "青丘湖Linkforge": "qingqiuhu-linkforge",
   "网络诊断": "Network Diagnostics",
   "路径追踪": "Route Trace",

@@ -21,12 +21,9 @@ It integrates network connectivity diagnostics, subnet calculation, IP / MAC sca
 | Subnet calculator | Done |
 | Network diagnostics (ICMP / TCP / DNS / quality grading) | Done |
 | Diagnostic reports (Markdown archive + history compare) | Done |
-| IP scan (concurrent probing / TCP fallback / CSV export) | Done |
-| MAC scan (ARP neighbor table / OUI vendor lookup / CSV export) | Done |
-| SSL certificate check (chain of trust / validity / SAN / fingerprint) | Done |
-| Route trace (traceroute) and path MTU discovery | Done |
-| Private CA and certificate issuing (PEM / PFX export) | Done |
-| ACME certificates (Let's Encrypt DNS-01, Aliyun / Tencent Cloud) | Done |
+| IP & MAC scan (concurrent probing / TCP fallback / ARP neighbor table / OUI vendor lookup / CSV export) | Done |
+| Path & DNS diagnostics (traceroute and path MTU / DNS record types, multi-resolver comparison, SPF / DMARC) | Done |
+| Certificate management (SSL certificate check / private CA and issuing / ACME certificates) | Done |
 | Digital signature (self-signed cert / PFX import / RFC 3161 timestamp / batch signing / verification) | Done |
 | Automatic certificate renewal (30 days before expiry, credentials in system keychain) | Done |
 | AI Agent (model access / skill import / persona boundaries / tool calling) | Done |

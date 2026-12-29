@@ -80,16 +80,12 @@ fn available_modules(caps: &CapabilitySet) -> Vec<ModuleInfo> {
     };
 
     push_if(&mut out, caps.network_probe, "network", "网络诊断", "wave");
-    push_if(&mut out, caps.network_probe, "trace", "路径追踪", "route");
-    push_if(&mut out, caps.network_probe, "dns", "DNS 诊断", "dns");
+    push_if(&mut out, caps.network_probe, "pathDns", "路径与 DNS 诊断", "route");
     push_if(&mut out, caps.network_probe, "connections", "本机连接", "conn");
     push_if(&mut out, caps.subnet, "subnet", "子网计算", "split");
-    push_if(&mut out, caps.ip_scan, "ipScan", "IP 扫描", "radar");
-    push_if(&mut out, caps.mac_scan, "macScan", "MAC 扫描", "chip");
+    push_if(&mut out, caps.ip_scan, "ipMacScan", "IP 与 MAC 扫描", "radar");
     push_if(&mut out, caps.port_scan, "portScan", "端口扫描", "ports");
-    push_if(&mut out, caps.ssl_cert, "sslCert", "SSL 证书", "shield");
-    push_if(&mut out, caps.ssl_cert, "pki", "证书签发", "key");
-    push_if(&mut out, caps.ssl_cert, "acme", "ACME 证书", "cloud");
+    push_if(&mut out, caps.ssl_cert, "certCenter", "证书管理", "shield");
     push_if(&mut out, caps.network_probe, "webExposure", "Web 暴露面", "web");
     // 基线核查清单为纯本地数据与报告，不依赖平台能力，恒定可用
     out.push(module("baseline", "基线核查", "checklist"));
@@ -907,6 +903,10 @@ mod tests {
         assert!(keys.contains(&"about"), "关于页恒定可用");
         assert!(keys.contains(&"license"), "许可页恒定可用");
         assert!(!keys.contains(&"aiChat"), "AI 是常驻侧栏，不应出现在导航");
+        // 路径/DNS、IP/MAC、证书三组已合并为单页，旧 key 不得残留在导航里造成重复入口
+        for legacy in ["trace", "dns", "ipScan", "macScan", "sslCert", "pki", "acme"] {
+            assert!(!keys.contains(&legacy), "旧模块 {legacy} 不应再出现在导航中");
+        }
     }
 
     /// 每个导航项都必须带图标语义名 —— 新增模块若忘写，侧栏会出现空白图标位。

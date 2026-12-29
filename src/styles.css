@@ -390,6 +390,57 @@ textarea {
   width: 100%;
 }
 
+/* 模块内一级页签：用于合并页在多个原模块间切换 */
+.module-tabs {
+  display: grid;
+  gap: 16px;
+  width: 100%;
+}
+
+.tabbar {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 4px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.tabbar .tab {
+  padding: 7px 16px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s;
+}
+
+.tabbar .tab:hover:not(.on) {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.tabbar .tab.on {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.tabbar .tab:focus-visible {
+  outline: 2px solid var(--accent-dim);
+  outline-offset: 2px;
+}
+
+.tab-panel {
+  min-width: 0;
+}
+
 .card {
   background: var(--surface);
   border: 1px solid var(--border);
