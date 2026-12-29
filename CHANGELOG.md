@@ -4,6 +4,13 @@
 > 从 4.0.0 起，本项目改用 Rust + Tauri 重写。下方 `3.x` 记录属于 Python + tkinter 实现，
 > 该实现已归档到 `legacy/python-v3` 分支，仅保留查阅。
 
+## [4.4.0] — 2026-12-29
+
+### 新增
+- **本机连接模块**：新增「本机连接」导航页与 Tauri 命令 `local_connections`，一次采集本机全部 TCP / UDP 监听端口与活动连接，展示协议、本地/远端地址与端口、连接状态、服务名称（按端口知识库补齐，监听按本地端口、活动连接按远端端口）、PID、进程名、进程路径与用户，支持「监听端口 / 活动连接」切换、关键字筛选与每 5 秒自动刷新；采集层 `qqhu-sys::conn` 在 Windows 使用 `GetExtendedTcpTable` / `GetExtendedUdpTable`（含 IPv4 / IPv6），Linux 解析 `/proc/net/{tcp,tcp6,udp,udp6}` 并通过 socket inode 映射 PID，macOS 解析 `netstat -anv`，进程详情由 `sysinfo` 补齐；同步暴露为 Agent 工具 `local_connections`（三种身份通用，支持 scope 与 limit）。
+### 验证
+- 实测：本机采集 1082 条连接（监听 207 条），进程名、路径与用户解析正常，135 / 139 / 445 / 993 / 443 等端口命中内置端口知识库服务名；`cargo test --workspace` 417 通过 / 0 失败 / 12 忽略，`pnpm build` 通过。
+
 ## [4.3.0] — 2026-12-29
 
 ### 新增

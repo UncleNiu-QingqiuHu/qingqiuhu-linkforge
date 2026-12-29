@@ -22,6 +22,7 @@ Windows / macOS / Linux 桌面网络工作台，Rust + Tauri 2 + React 实现。
 | 子网计算 | 已完成（IPv4 / IPv6） |
 | 网络诊断（ICMP / TCP / DNS / 质量评判 / 本机系统状态） | 已完成 |
 | DNS 诊断（多记录类型 / 多解析器对比 / SPF / DMARC） | 已完成 |
+| 本机连接（监听端口 / 活动连接 / 服务名与进程详情） | 已完成 |
 | 诊断报告（Markdown 归档 + 历史对比） | 已完成 |
 | IP 扫描（并发探活 / TCP 兜底 / CSV 导出） | 已完成 |
 | MAC 扫描（ARP 邻居表 / OUI 厂商 / CSV 导出） | 已完成 |

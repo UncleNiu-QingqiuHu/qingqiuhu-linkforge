@@ -13,6 +13,7 @@ import type {
   DiagnosisOutcome,
   HostNetworkInfo,
   HostSystemStatus,
+  LocalConnectionsView,
   PublicIpSource,
   IpScanProgress,
   IpScanReport,
@@ -835,4 +836,61 @@ export async function subdomainEnum(domain: string, timeoutMs = 8000): Promise<S
 export async function hostSystemStatus(): Promise<HostSystemStatus> {
   if (!isTauri) throw new Error("本机系统状态需要 Rust 后端，请在 Tauri 窗口中运行。");
   return invoke<HostSystemStatus>("host_system_status");
+}
+
+// ---------------------------------------------------------------- 本机连接
+
+const BROWSER_CONNECTIONS: LocalConnectionsView = {
+  collectedAt: "浏览器预览示例数据",
+  supported: true,
+  warnings: [],
+  connections: [
+    {
+      protocol: "tcp",
+      localAddr: "0.0.0.0",
+      localPort: 445,
+      remoteAddr: "0.0.0.0",
+      remotePort: 0,
+      state: "LISTEN",
+      pid: 4,
+      processName: "System",
+      processPath: "C:////Windows////System32////drivers////srv2.sys",
+      user: "SYSTEM",
+      serviceName: "SMB 文件共享",
+      serviceDesc: "SMB 用于 Windows 文件与打印共享，直接暴露在不可信网络时容易成为口令爆破与横向移动入口。",
+    },
+    {
+      protocol: "tcp",
+      localAddr: "127.0.0.1",
+      localPort: 54321,
+      remoteAddr: "93.184.216.34",
+      remotePort: 443,
+      state: "ESTABLISHED",
+      pid: 8812,
+      processName: "chrome.exe",
+      processPath: "C:////Program Files////Google////Chrome////Application////chrome.exe",
+      user: "Bob",
+      serviceName: "HTTPS 加密网页服务",
+      serviceDesc: "HTTPS 通过 TLS 提供加密的网页访问。",
+    },
+    {
+      protocol: "udp",
+      localAddr: "0.0.0.0",
+      localPort: 5353,
+      remoteAddr: null,
+      remotePort: null,
+      state: "UDP",
+      pid: 2104,
+      processName: "svchost.exe",
+      processPath: "C:////Windows////System32////svchost.exe",
+      user: "SYSTEM",
+      serviceName: "",
+      serviceDesc: "",
+    },
+  ],
+};
+
+export async function localConnections(): Promise<LocalConnectionsView> {
+  if (!isTauri) return BROWSER_CONNECTIONS;
+  return invoke<LocalConnectionsView>("local_connections");
 }

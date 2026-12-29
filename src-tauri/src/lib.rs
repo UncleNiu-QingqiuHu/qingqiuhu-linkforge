@@ -3,6 +3,7 @@
 pub mod agent;
 pub mod codesign;
 pub mod commands;
+pub mod connections;
 pub mod insight;
 pub mod netinfo;
 pub mod paths;
@@ -53,6 +54,7 @@ pub fn run() {
             commands::local_network,
             netinfo::host_network_info,
             netinfo::host_system_status,
+            connections::local_connections,
             netinfo::public_ip_probe,
             commands::ssl_check,
             commands::trace_route,

@@ -1194,6 +1194,33 @@ export const EN: Record<string, string> = {
   "核": "cores",
   "{0} 天 {1} 小时 {2} 分": "{0}d {1}h {2}m",
 
+  "本机连接": "Local Connections",
+  "本机监听端口、活动连接与对应服务、进程详情": "Local listening ports, active connections, services and process details",
+  "本机端口与连接": "Local ports & connections",
+  "采集时间 {0}": "Collected at {0}",
+  "正在采集…": "Collecting…",
+  "筛选（端口 / 地址 / 进程 / PID / 用户）": "Filter (port / address / process / PID / user)",
+  "监听端口 {0}": "Listening {0}",
+  "活动连接 {0}": "Active {0}",
+  "每 5 秒自动刷新": "Auto refresh every 5s",
+  "采集中…": "Collecting…",
+  "当前平台暂不支持本机端口与连接采集。": "This platform does not support local port and connection collection yet.",
+  "监听端口": "Listening ports",
+  "活动连接": "Active connections",
+  "已建立连接": "Established",
+  "涉及进程": "Processes",
+  "监听端口与对应服务": "Listening ports & services",
+  "正在建立的连接": "Active connections",
+  "显示 {0} 条": "Showing {0} rows",
+  "没有匹配筛选条件的记录。": "No records match the filter.",
+  "暂无记录。": "No records.",
+  "进程路径": "Process path",
+  "远端地址": "Remote address",
+  "远端服务": "Remote service",
+  "本地地址": "Local address",
+
+  "数据来自本机连接表（Windows 为 GetExtendedTcpTable / GetExtendedUdpTable，Linux 为 /proc/net，macOS 为 netstat）；部分系统进程的路径与用户需要管理员权限才能读取，未提权时对应字段为空属正常现象。": "Data comes from the local connection table (GetExtendedTcpTable / GetExtendedUdpTable on Windows, /proc/net on Linux, netstat on macOS); reading paths and users of some system processes requires administrator privileges, so empty fields without elevation are expected.",
+
   // ---------------------------------------------------------------- 占位
   "该模块尚未实现，按里程碑逐个交付。计划能力：":
     "This module is not implemented yet; delivered milestone by milestone. Planned capabilities:",

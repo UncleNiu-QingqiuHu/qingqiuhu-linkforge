@@ -82,6 +82,7 @@ fn available_modules(caps: &CapabilitySet) -> Vec<ModuleInfo> {
     push_if(&mut out, caps.network_probe, "network", "网络诊断", "wave");
     push_if(&mut out, caps.network_probe, "trace", "路径追踪", "route");
     push_if(&mut out, caps.network_probe, "dns", "DNS 诊断", "dns");
+    push_if(&mut out, caps.network_probe, "connections", "本机连接", "conn");
     push_if(&mut out, caps.subnet, "subnet", "子网计算", "split");
     push_if(&mut out, caps.ip_scan, "ipScan", "IP 扫描", "radar");
     push_if(&mut out, caps.mac_scan, "macScan", "MAC 扫描", "chip");

@@ -729,6 +729,50 @@ async fn run_tool(
                 summary,
             })
         }
+        "local_connections" => {
+            let scope = args
+                .get("scope")
+                .and_then(|v| v.as_str())
+                .unwrap_or("all");
+            let limit = args
+                .get("limit")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(50)
+                .clamp(1, 200) as usize;
+            let view = tokio::task::spawn_blocking(crate::connections::collect_view)
+                .await
+                .map_err(|e| format!("采集本机连接失败：{e}"))?;
+            let filtered: Vec<_> = view
+                .connections
+                .iter()
+                .filter(|c| match scope {
+                    "listening" => crate::connections::is_listening_like(c),
+                    "active" => !crate::connections::is_listening_like(c),
+                    _ => true,
+                })
+                .cloned()
+                .collect();
+            let listening = filtered
+                .iter()
+                .filter(|c| crate::connections::is_listening_like(c))
+                .count();
+            let active = filtered.len() - listening;
+            let shown: Vec<_> = filtered.into_iter().take(limit).collect();
+            let summary = format!(
+                "共 {} 条（监听 {}，活动 {}），返回前 {} 条",
+                listening + active,
+                listening,
+                active,
+                shown.len()
+            );
+            let text = serde_json::to_string_pretty(&json!({
+                "collectedAt": view.collected_at,
+                "warnings": view.warnings,
+                "connections": shown,
+            }))
+            .unwrap_or_default();
+            Ok(ToolOutcome { text, summary })
+        }
         "mtu_probe" => {
             let host = args
                 .get("host")

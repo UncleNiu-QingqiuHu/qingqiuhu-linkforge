@@ -28,7 +28,14 @@ const MAX_PING_COUNT: u32 = 10;
 
 /// 身份可见工具清单（单一真值：`definitions` 与运行时白名单共用）。
 pub fn allowed_tool_names(persona: Persona, allow_commands: bool) -> Vec<&'static str> {
-    let mut out = vec!["subnet_calc", "ping_host", "trace_route", "check_ssl", "dns_lookup"];
+    let mut out = vec![
+        "subnet_calc",
+        "ping_host",
+        "trace_route",
+        "check_ssl",
+        "dns_lookup",
+        "local_connections",
+    ];
     match persona {
         Persona::Network => {
             out.extend(["mtu_probe", "host_network_info", "ip_scan", "mac_scan"]);
@@ -125,6 +132,20 @@ fn tool_schema(name: &str) -> Option<Value> {
                         "record_type": { "type": "string", "description": "记录类型：A / AAAA / CNAME / MX / TXT / NS / SOA，默认 A" }
                     },
                     "required": ["host"]
+                }
+            }
+        }),
+        "local_connections" => json!({
+            "type": "function",
+            "function": {
+                "name": "local_connections",
+                "description": "读取本机监听端口与活动连接，返回协议、本地/远端地址、状态、服务名、PID、进程名、路径与用户。排查本机端口占用或异常外联时用。",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "scope": { "type": "string", "description": "listening（仅监听端口）/ active（仅活动连接）/ all，默认 all" },
+                        "limit": { "type": "integer", "description": "最多返回条数，默认 50，最大 200" }
+                    }
                 }
             }
         }),
@@ -433,7 +454,14 @@ mod tests {
         let ops = names(Persona::Ops, false);
         let wh = names(Persona::WhiteHat, false);
 
-        for base in ["subnet_calc", "ping_host", "trace_route", "check_ssl", "dns_lookup"] {
+        for base in [
+            "subnet_calc",
+            "ping_host",
+            "trace_route",
+            "check_ssl",
+            "dns_lookup",
+            "local_connections",
+        ] {
             assert!(net.contains(&base.to_string()), "网络工程师缺少 {base}");
             assert!(ops.contains(&base.to_string()), "运维工程师缺少 {base}");
             assert!(wh.contains(&base.to_string()), "白帽子缺少 {base}");

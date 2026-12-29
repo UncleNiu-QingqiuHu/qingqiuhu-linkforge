@@ -7,11 +7,13 @@
 use serde::{Deserialize, Serialize};
 
 pub mod arp;
+pub mod conn;
 pub mod netif;
 pub mod proxy;
 pub mod status;
 
 pub use arp::{read_arp_table, ArpRecord};
+pub use conn::{collect_connections, ConnectionSnapshot, LocalConnection};
 pub use netif::{local_interfaces, suggested_scope, NetInterface};
 pub use proxy::{proxy_summary, ProxyEnvEntry, ProxySummary, SystemProxy};
 pub use status::{system_status, DiskStatus, HostSystemStatus};

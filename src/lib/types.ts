@@ -1187,3 +1187,29 @@ export interface HostSystemStatus {
   disks: DiskStatus[];
   warnings: string[];
 }
+
+// ---------------------------------------------------------------- 本机连接
+
+export interface LocalConnection {
+  protocol: string;
+  localAddr: string;
+  localPort: number;
+  remoteAddr?: string | null;
+  remotePort?: number | null;
+  state: string;
+  pid?: number | null;
+  processName: string;
+  processPath: string;
+  user: string;
+  processStartTime?: number | null;
+  processMemory?: number | null;
+  serviceName: string;
+  serviceDesc: string;
+}
+
+export interface LocalConnectionsView {
+  collectedAt: string;
+  supported: boolean;
+  warnings: string[];
+  connections: LocalConnection[];
+}

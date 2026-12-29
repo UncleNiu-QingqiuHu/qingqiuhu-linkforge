@@ -8,6 +8,7 @@ import SubnetCalc from "./modules/SubnetCalc";
 import NetworkDiag from "./modules/NetworkDiag";
 import RouteTrace from "./modules/RouteTrace";
 import DnsTool from "./modules/DnsTool";
+import LocalConnections from "./modules/LocalConnections";
 import IpScan from "./modules/IpScan";
 import MacScan from "./modules/MacScan";
 import PortScan from "./modules/PortScan";
@@ -46,6 +47,11 @@ const VIEWS: Record<string, ModuleView> = {
     title: "DNS 诊断",
     desc: "记录类型查询、多解析器对比与 SPF / DMARC 检查",
     render: () => <DnsTool />,
+  },
+  connections: {
+    title: "本机连接",
+    desc: "本机监听端口、活动连接与对应服务、进程详情",
+    render: () => <LocalConnections />,
   },
   subnet: {
     title: "子网计算",
