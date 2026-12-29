@@ -8,9 +8,11 @@ use serde::{Deserialize, Serialize};
 
 pub mod arp;
 pub mod netif;
+pub mod proxy;
 
 pub use arp::{read_arp_table, ArpRecord};
 pub use netif::{local_interfaces, suggested_scope, NetInterface};
+pub use proxy::{proxy_summary, ProxyEnvEntry, ProxySummary, SystemProxy};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

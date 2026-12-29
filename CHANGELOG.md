@@ -4,6 +4,15 @@
 > 从 4.0.0 起，本项目改用 Rust + Tauri 重写。下方 `3.x` 记录属于 Python + tkinter 实现，
 > 该实现已归档到 `legacy/python-v3` 分支，仅保留查阅。
 
+## [4.2.1] — 2026-12-29
+
+### 新增
+- **网络诊断：本机网络配置信息**：网络诊断页底部新增「本机网络配置」卡片，展示主机名、本机 IPv4 接口列表（网卡名、MAC、IPv4/掩码、所属网段、默认网关、DNS 服务器）、公网 IPv4 多源并发查询（3322.net、ifconfig.me、icanhazip.com、ip.sb、Cloudflare trace、ipip.net，逐源展示地址、归属地与耗时，多个不同出口地址时给出提示）以及代理摘要（代理环境变量与 Windows 用户级 WinHTTP / IE 系统代理），支持刷新与一键复制全部文本，并支持收起与展开（收起后仅保留标题栏及主机名、默认网关、公网地址摘要，刷新与复制全部仍可用）；`qqhu-sys::NetInterface` 新增 `gateways` 与 `dnsServers` 字段（Windows 取自 `GetAdaptersAddresses` 的适配器网关与 DNS 链表，Unix 取自默认网关与 `/etc/resolv.conf`），新增 `qqhu_sys::proxy_summary`、`qqhu-probe/src/netinfo.rs` 与 Tauri 命令 `host_network_info`、`public_ip_probe`。
+
+### 实测
+- `cargo test`：工作区 **376 通过 / 0 失败 / 9 忽略**（新增接口网关与 DNS 采集、`/etc/resolv.conf` 解析、代理环境变量收集、公网 IP 提取与解析单测）；真实查询用例 `real_public_ip_probe` 实测 5/6 个源成功，本机检测到 `120.234.219.251` 与 `183.58.8.154` 两个出口地址；本机接口实测 `192.168.60.58/27` 网关 `192.168.60.62`、DNS `192.168.61.10` / `202.96.134.133`。
+- `pnpm build` 通过；浏览器预览确认卡片布局、字段展示、示例数据提示与收起/展开态正常。
+
 ## [4.2.0] — 2026-12-29
 
 ### 新增

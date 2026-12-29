@@ -476,6 +476,10 @@ export interface NetInterface {
   isUp: boolean;
   isLoopback: boolean;
   hasGateway: boolean;
+  /** 该接口的 IPv4 默认网关（通常 0–1 条） */
+  gateways: string[];
+  /** 该接口的 IPv4 DNS 服务器 */
+  dnsServers: string[];
 }
 
 /** 本机网络概况：用于自动填入扫描范围，替代硬编码网段。 */
@@ -484,6 +488,49 @@ export interface LocalNetworkInfo {
   scope: string | null;
   gateway: string | null;
   interfaces: NetInterface[];
+}
+
+/** 命中的代理环境变量条目。 */
+export interface ProxyEnvEntry {
+  name: string;
+  value: string;
+}
+
+/** 系统级代理配置摘要。 */
+export interface SystemProxy {
+  available: boolean;
+  enabled: boolean;
+  server: string;
+  bypass: string;
+  pacUrl: string;
+  autoDetect: boolean;
+  source: string;
+  note: string;
+}
+
+export interface ProxySummary {
+  env: ProxyEnvEntry[];
+  system: SystemProxy;
+}
+
+/** 本机网络配置快照（主机名、接口、网关、DNS、代理）。 */
+export interface HostNetworkInfo {
+  hostname: string;
+  generatedAt: string;
+  defaultGateway: string | null;
+  interfaces: NetInterface[];
+  proxy: ProxySummary;
+  notes: string[];
+}
+
+/** 公网 IPv4 单个查询源的结果。 */
+export interface PublicIpSource {
+  name: string;
+  url: string;
+  ip: string | null;
+  location: string;
+  error: string;
+  elapsedMs: number;
 }
 
 /** 证书有效期状态 */

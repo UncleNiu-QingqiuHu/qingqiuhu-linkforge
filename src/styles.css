@@ -2706,3 +2706,228 @@ code {
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
+
+/* ---------------------------------------------------------------- 网络诊断：本机网络配置 */
+
+.hn-head {
+  flex-wrap: wrap;
+}
+
+.hn-actions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.hn-actions .btn {
+  padding: 4px 12px;
+  font-size: 12px;
+}
+
+.hn-card.hn-collapsed .card-head.hn-head {
+  margin-bottom: 0;
+}
+
+.hn-toggle .hn-caret {
+  margin-right: 4px;
+  font-size: 10px;
+}
+
+.hn-preview-note {
+  margin-bottom: 10px;
+  padding: 7px 10px;
+  border: 1px dashed rgba(var(--warning-rgb), 0.45);
+  border-radius: var(--radius);
+  background: rgba(var(--warning-rgb), 0.07);
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-dim);
+}
+
+.hn-host {
+  display: flex;
+  align-items: baseline;
+  gap: 6px 10px;
+  flex-wrap: wrap;
+  padding-bottom: 6px;
+}
+
+.hn-k {
+  flex: none;
+  width: 56px;
+  font-size: 12px;
+  color: var(--text-faint);
+}
+
+.hn-host-v {
+  font-size: 14px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.hn-meta {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-faint);
+  overflow-wrap: anywhere;
+}
+
+.hn-sec {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--border);
+}
+
+.hn-sec-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.hn-sec-sub {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-faint);
+}
+
+.hn-querying {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-dim);
+}
+
+.hn-inline-load {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.hn-ifaces {
+  display: grid;
+  gap: 8px;
+}
+
+.hn-iface {
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+
+.hn-iface-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+
+.hn-iface-idx {
+  font-size: 13px;
+  color: var(--text-faint);
+}
+
+.hn-iface-name {
+  font-size: 13px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.hn-kv {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  gap: 4px 12px;
+  align-items: start;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.hn-kv .k {
+  font-size: 12px;
+  color: var(--text-faint);
+}
+
+.hn-kv > span:not(.k) {
+  color: var(--text-dim);
+  overflow-wrap: anywhere;
+}
+
+.hn-src-list {
+  display: grid;
+  gap: 3px;
+  margin-top: 4px;
+}
+
+.hn-src-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px 10px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.hn-src-name {
+  flex: none;
+  min-width: 118px;
+  color: var(--text-dim);
+}
+
+.hn-src-ip {
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.hn-src-err {
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}
+
+.hn-src-ms {
+  margin-left: auto;
+  color: var(--text-faint);
+}
+
+.hn-env {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  padding: 2px 6px;
+  margin: 0 0 4px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--text-dim);
+  overflow-wrap: anywhere;
+}
+
+.hn-none {
+  font-size: 12px;
+  color: var(--text-faint);
+}
+
+.hn-notes {
+  display: grid;
+  gap: 4px;
+  margin: 12px 0 0;
+  padding: 10px 0 0 18px;
+  border-top: 1px dashed var(--border);
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--text-faint);
+  list-style: disc;
+}

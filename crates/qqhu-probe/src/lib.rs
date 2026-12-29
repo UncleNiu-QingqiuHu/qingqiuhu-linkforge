@@ -15,6 +15,7 @@ pub mod icmp;
 pub mod ipscan;
 pub mod macscan;
 pub mod mtu;
+pub mod netinfo;
 pub mod ping;
 pub mod sslcert;
 pub mod tcp;

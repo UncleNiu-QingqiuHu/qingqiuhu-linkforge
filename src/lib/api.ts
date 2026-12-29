@@ -11,6 +11,8 @@ import type {
   RenewEvent,
   AppInfo,
   DiagnosisOutcome,
+  HostNetworkInfo,
+  PublicIpSource,
   IpScanProgress,
   IpScanReport,
   IpScanRequest,
@@ -101,6 +103,70 @@ export async function appInfo(): Promise<AppInfo> {
 export async function localNetwork(): Promise<LocalNetworkInfo> {
   if (!isTauri) return { scope: null, gateway: null, interfaces: [] };
   return invoke<LocalNetworkInfo>("local_network");
+}
+
+// ---------------------------------------------------------------- 本机网络配置与公网出口
+
+const BROWSER_HOST_NETWORK: HostNetworkInfo = {
+  hostname: "browser-preview",
+  generatedAt: "",
+  defaultGateway: "192.168.60.62",
+  interfaces: [
+    {
+      name: "以太网（浏览器预览示例）",
+      description: "浏览器预览示例",
+      ip: "192.168.60.58",
+      prefixLen: 27,
+      mac: "04:7c:16:09:71:7c",
+      isUp: true,
+      isLoopback: false,
+      hasGateway: true,
+      gateways: ["192.168.60.62"],
+      dnsServers: ["202.96.134.133"],
+    },
+    {
+      name: "Hyper-V Virtual Ethernet Adapter（浏览器预览示例）",
+      description: "浏览器预览示例",
+      ip: "172.24.192.1",
+      prefixLen: 20,
+      mac: "00:15:5d:86:81:83",
+      isUp: true,
+      isLoopback: false,
+      hasGateway: false,
+      gateways: [],
+      dnsServers: [],
+    },
+  ],
+  proxy: {
+    env: [],
+    system: {
+      available: false,
+      enabled: false,
+      server: "",
+      bypass: "",
+      pacUrl: "",
+      autoDetect: false,
+      source: "浏览器预览模式",
+      note: "浏览器预览模式（未连接 Rust 后端）",
+    },
+  },
+  notes: ["浏览器预览模式（未连接 Rust 后端），以上为示例数据，真实内容请在桌面应用中查看。"],
+};
+
+/** 本机网络配置（主机名、接口、网关、DNS、代理），不发起网络请求。 */
+export async function hostNetworkInfo(): Promise<HostNetworkInfo> {
+  if (!isTauri) return { ...BROWSER_HOST_NETWORK, generatedAt: localTimestamp() };
+  return invoke<HostNetworkInfo>("host_network_info");
+}
+
+/** 并发查询公网 IPv4 多源结果；timeoutMs 为单个源超时（默认 4500）。 */
+export async function publicIpProbe(timeoutMs?: number): Promise<PublicIpSource[]> {
+  if (!isTauri) {
+    return [
+      { name: "浏览器预览示例", url: "", ip: "203.0.113.10", location: "", error: "", elapsedMs: 0 },
+    ];
+  }
+  return invoke<PublicIpSource[]>("public_ip_probe", { timeoutMs: timeoutMs ?? null });
 }
 
 /** 检查目标站点的 TLS 证书。 */

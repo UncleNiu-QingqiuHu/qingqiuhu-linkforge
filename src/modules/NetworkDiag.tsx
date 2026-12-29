@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { onDiagnosisProgress, runDiagnosis } from "../lib/api";
 import type { DiagnosisOutcome, Grade, OverallStatus, PortFailureClass } from "../lib/types";
+import HostNetworkCard from "../components/HostNetworkCard";
 
 import { t, tf } from "../lib/i18n";
 const GRADE_LABEL: Record<Grade, string> = {
@@ -360,6 +361,8 @@ export default function NetworkDiag() {
           </ul>
         </section>
       ) : null}
+
+      <HostNetworkCard />
     </div>
   );
 }

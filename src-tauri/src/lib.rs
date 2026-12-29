@@ -3,6 +3,7 @@
 pub mod agent;
 pub mod codesign;
 pub mod commands;
+pub mod netinfo;
 pub mod paths;
 pub mod portscan;
 pub mod renewal;
@@ -49,6 +50,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::app_info,
             commands::local_network,
+            netinfo::host_network_info,
+            netinfo::public_ip_probe,
             commands::ssl_check,
             commands::trace_route,
             commands::probe_mtu,

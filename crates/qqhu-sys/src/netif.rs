@@ -29,6 +29,12 @@ pub struct NetInterface {
     pub is_loopback: bool,
     /// 是否为对该接口的默认路由出口
     pub has_gateway: bool,
+    /// 该接口的 IPv4 默认网关（通常 0–1 条；同一适配器多块 IPv4 时每条记录相同）
+    #[serde(default)]
+    pub gateways: Vec<String>,
+    /// 该接口的 IPv4 DNS 服务器（通常 1–2 条）
+    #[serde(default)]
+    pub dns_servers: Vec<String>,
 }
 
 impl NetInterface {
@@ -135,8 +141,38 @@ fn mark_gateway(list: &mut [NetInterface], gateway: Option<Ipv4Addr>) {
                 u32::MAX << (32 - i.prefix_len)
             };
             i.has_gateway = (u32::from(gw) & mask) == (u32::from(i.ip) & mask);
+            if i.has_gateway && i.gateways.is_empty() {
+                i.gateways.push(gw.to_string());
+            }
         }
     }
+}
+
+/// 解析 `/etc/resolv.conf` 文本中的 IPv4 nameserver，供 Unix 实现与单测共用。
+#[cfg_attr(not(any(target_os = "linux", target_os = "macos")), allow(dead_code))]
+pub(crate) fn parse_resolv_conf(text: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for line in text.lines() {
+        let line = line.trim();
+        if !line.starts_with("nameserver") {
+            continue;
+        }
+        let server = line
+            .split_whitespace()
+            .nth(1)
+            .unwrap_or_default()
+            .split('#')
+            .next()
+            .unwrap_or_default()
+            .trim();
+        if let Ok(ip) = server.parse::<Ipv4Addr>() {
+            let v = ip.to_string();
+            if !out.contains(&v) {
+                out.push(v);
+            }
+        }
+    }
+    out
 }
 
 // ---------------------------------------------------------------- Windows
@@ -148,8 +184,7 @@ mod windows_impl {
     use windows_sys::Win32::Foundation::ERROR_BUFFER_OVERFLOW;
     use windows_sys::Win32::NetworkManagement::IpHelper::{
         FreeMibTable, GetAdaptersAddresses, GetIpForwardTable2, GAA_FLAG_INCLUDE_PREFIX,
-        GAA_FLAG_SKIP_ANYCAST, GAA_FLAG_SKIP_MULTICAST, IP_ADAPTER_ADDRESSES_LH,
-        MIB_IPFORWARD_TABLE2,
+        GAA_FLAG_SKIP_ANYCAST, GAA_FLAG_SKIP_MULTICAST, IP_ADAPTER_ADDRESSES_LH, MIB_IPFORWARD_TABLE2,
     };
     use windows_sys::Win32::NetworkManagement::Ndis::IfOperStatusUp;
     use windows_sys::Win32::Networking::WinSock::{AF_INET, AF_UNSPEC, SOCKADDR_IN};
@@ -194,6 +229,8 @@ mod windows_impl {
             let mut cur = buf.as_ptr() as *const IP_ADAPTER_ADDRESSES_LH;
             while !cur.is_null() {
                 let a = &*cur;
+                let gateways = adapter_gateways(a);
+                let dns_servers = adapter_dns_servers(a);
 
                 // 每个适配器可能有多个单播地址（含 IPv6），只保留 IPv4
                 let mut uni = a.FirstUnicastAddress;
@@ -210,6 +247,8 @@ mod windows_impl {
                             is_loopback: a.IfType == IF_TYPE_SOFTWARE_LOOPBACK
                                 || ip.is_loopback(),
                             has_gateway: false,
+                            gateways: gateways.clone(),
+                            dns_servers: dns_servers.clone(),
                         });
                     }
                     uni = u.Next;
@@ -227,6 +266,12 @@ mod windows_impl {
         addr: &windows_sys::Win32::Networking::WinSock::SOCKET_ADDRESS,
         prefix: u8,
     ) -> Option<(Ipv4Addr, u8)> {
+        read_sockaddr_v4(addr).map(|ip| (ip, prefix))
+    }
+
+    unsafe fn read_sockaddr_v4(
+        addr: &windows_sys::Win32::Networking::WinSock::SOCKET_ADDRESS,
+    ) -> Option<Ipv4Addr> {
         if addr.lpSockaddr.is_null() {
             return None;
         }
@@ -234,8 +279,49 @@ mod windows_impl {
         if sa.sin_family != AF_INET {
             return None;
         }
-        let ip = Ipv4Addr::from(u32::from_be(sa.sin_addr.S_un.S_addr));
-        Some((ip, prefix))
+        Some(Ipv4Addr::from(u32::from_be(sa.sin_addr.S_un.S_addr)))
+    }
+
+    fn push_unique_ip(out: &mut Vec<String>, ip: Ipv4Addr) {
+        if ip.is_unspecified() {
+            return;
+        }
+        let s = ip.to_string();
+        if !out.contains(&s) {
+            out.push(s);
+        }
+    }
+
+    /// 适配器自带的 IPv4 网关链表（Vista+ `FirstGatewayAddress`）。
+    unsafe fn adapter_gateways(a: &IP_ADAPTER_ADDRESSES_LH) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        let mut cur = a.FirstGatewayAddress;
+        let mut guard = 0usize;
+        while !cur.is_null() && guard < 64 {
+            guard += 1;
+            let g = &*cur;
+            if let Some(ip) = read_sockaddr_v4(&g.Address) {
+                push_unique_ip(&mut out, ip);
+            }
+            cur = g.Next;
+        }
+        out
+    }
+
+    /// 适配器自带的 IPv4 DNS 服务器链表（`FirstDnsServerAddress`）。
+    unsafe fn adapter_dns_servers(a: &IP_ADAPTER_ADDRESSES_LH) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        let mut cur = a.FirstDnsServerAddress;
+        let mut guard = 0usize;
+        while !cur.is_null() && guard < 64 {
+            guard += 1;
+            let d = &*cur;
+            if let Some(ip) = read_sockaddr_v4(&d.Address) {
+                push_unique_ip(&mut out, ip);
+            }
+            cur = d.Next;
+        }
+        out
     }
 
     fn mac_of(a: &IP_ADAPTER_ADDRESSES_LH) -> Option<String> {
@@ -343,6 +429,8 @@ mod unix_impl {
                                 is_up: up,
                                 is_loopback: loopback || ip.is_loopback(),
                                 has_gateway: false,
+                                gateways: Vec::new(),
+                                dns_servers: Vec::new(),
                             });
                         }
                     } else if let Some(m) = read_mac(it.ifa_addr, family) {
@@ -361,6 +449,15 @@ mod unix_impl {
 
         let gateway = super::platform_default_gateway();
         mark_gateway(&mut v4, gateway);
+        // Unix 的 DNS 是全局配置，挂到每个已启用的非回环接口上
+        let dns = std::fs::read_to_string("/etc/resolv.conf")
+            .map(|t| super::parse_resolv_conf(&t))
+            .unwrap_or_default();
+        for i in v4.iter_mut() {
+            if i.is_up && !i.is_loopback {
+                i.dns_servers = dns.clone();
+            }
+        }
         Ok(v4)
     }
 
@@ -556,6 +653,8 @@ mod tests {
             is_up: up,
             is_loopback: lo,
             has_gateway: gw,
+            gateways: Vec::new(),
+            dns_servers: Vec::new(),
         }
     }
 
@@ -631,6 +730,50 @@ eth0\t0000A8C0\t00000000\t0001\t0\t0\t100\t00FFFFFF\t0\t0\t0
             }
         }
         None
+    }
+
+    #[test]
+    fn parses_resolv_conf_ipv4_nameservers() {
+        let text = "\
+# generated by systemd-resolved
+search example.local
+nameserver 202.96.134.133
+nameserver 2001:4860:4860::8888
+nameserver 202.96.134.133
+nameserver 8.8.8.8 # assigned
+";
+        assert_eq!(
+            parse_resolv_conf(text),
+            vec!["202.96.134.133".to_string(), "8.8.8.8".to_string()]
+        );
+        assert!(parse_resolv_conf("").is_empty());
+    }
+
+    #[test]
+    fn mark_gateway_fills_gateway_list_once() {
+        let mut list = vec![
+            iface("以太网", "192.168.60.58", 27, false, true, false),
+            iface("Wi-Fi", "10.0.0.5", 24, false, true, false),
+        ];
+        mark_gateway(&mut list, Some("192.168.60.62".parse().unwrap()));
+        assert!(list[0].has_gateway);
+        assert_eq!(list[0].gateways, vec!["192.168.60.62".to_string()]);
+        assert!(!list[1].has_gateway);
+        assert!(list[1].gateways.is_empty());
+    }
+
+    /// 真实环境：打印全部接口的网关与 DNS，便于人工核对采集结果（默认忽略）。
+    #[test]
+    #[ignore]
+    fn print_live_interfaces() {
+        let list = local_interfaces().unwrap_or_default();
+        for i in &list {
+            eprintln!(
+                "{} | ip={} /{} | mac={:?} | gw={:?} | dns={:?} | up={} lo={} has_gw={}",
+                i.name, i.ip, i.prefix_len, i.mac, i.gateways, i.dns_servers, i.is_up, i.is_loopback, i.has_gateway
+            );
+        }
+        eprintln!("proxy = {:?}", crate::proxy_summary());
     }
 
     /// 真实环境：允许失败（沙箱/无网络），但不许 panic。
