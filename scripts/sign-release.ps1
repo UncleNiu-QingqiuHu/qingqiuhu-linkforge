@@ -52,7 +52,13 @@ function Find-Cli {
         (Join-Path $repo "target\debug\qqhu-codesign.exe")
     )
     foreach ($c in $candidates) {
-        if (Test-Path $c) { return $c }
+        if (Test-Path $c) {
+            # 复制到临时目录运行：CLI 直接运行时自身镜像被占用，签载荷阶段替换 target\release\qqhu-codesign.exe 会报 os error 5
+            $shim = Join-Path ([System.IO.Path]::GetTempPath()) "qqhu-codesign-run-$PID.exe"
+            Copy-Item -LiteralPath $c -Destination $shim -Force
+            Write-Host "==> 使用签名 CLI 临时副本：$shim（来源 $c）" -ForegroundColor DarkGray
+            return $shim
+        }
     }
     throw "未找到 qqhu-codesign.exe，请先执行：cargo build -p qqhu-codesign --bin qqhu-codesign --release"
 }
