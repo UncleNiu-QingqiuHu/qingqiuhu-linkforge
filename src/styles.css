@@ -181,6 +181,7 @@ textarea {
 }
 
 .brand-text {
+  flex: 1;
   min-width: 0;
 }
 
@@ -191,30 +192,12 @@ textarea {
   white-space: nowrap;
 }
 
-/* 标题下方一行：qingqiuhu-linkforge + 系统平台胶囊 */
-.brand-meta {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  margin-top: 2px;
-  min-width: 0;
-}
-
 .brand-sub {
+  margin-top: 2px;
   font-size: 11px;
   color: var(--text-faint);
   letter-spacing: 0.4px;
-}
-
-/* 品牌区的系统胶囊更紧凑一点，避免在窄侧栏里折行 */
-.brand-os {
-  font-size: 10px;
-  padding: 0 5px;
-  line-height: 15px;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  min-width: 0;
 }
 
 .nav {

@@ -208,6 +208,12 @@ export async function subnetSubdivide(
   return invoke<string>("subnet_subdivide", { parent, childPrefix, maxList });
 }
 
+/** 与后端 copyright_line 保持一致：起始年 2025，结束年取当前年份。 */
+function browserCopyright(): string {
+  const year = new Date().getFullYear();
+  return year > 2025 ? `Copyright © 2025-${year} Mr. Z` : "Copyright © 2025 Mr. Z";
+}
+
 export async function aboutInfo(): Promise<AboutInfo> {
   // 浏览器预览没有 Rust 后端，返回与真实环境同形的占位数据，避免「关于」页整页报错、便于检查更新卡片样式
   if (!isTauri) {
@@ -226,7 +232,7 @@ export async function aboutInfo(): Promise<AboutInfo> {
       website: "https://www.qingqiuhu.com",
       repository: "https://github.com/UncleNiu-QingqiuHu/qingqiuhu-linkforge.git",
       community: "https://www.pheks.com/community/",
-      copyright: "Copyright © 2025-2026 Mr. Z",
+      copyright: browserCopyright(),
       license: "MIT License",
       dataRoot: "浏览器预览（未连接 Rust 后端）",
       dataMode: "浏览器预览",

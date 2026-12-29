@@ -5,6 +5,12 @@
  */
 export const EN: Record<string, string> = {
   // ---------------------------------------------------------------- 通用与框架
+  "选择目录": "Choose Folder",
+  "选择文件": "Choose Files",
+  "选择要签名的目录": "Choose folders to sign",
+  "选择要签名的文件": "Choose files to sign",
+  "选择输出目录": "Choose output folder",
+  "浏览选择需要在桌面应用中使用。": "Browsing requires the desktop app.",
   "路径与 DNS 诊断": "Path & DNS Diagnostics",
   "逐跳路径与 MTU 探测、DNS 记录查询与多解析器对比": "Hop-by-hop path and MTU probing, DNS record lookups and multi-resolver comparison",
   "IP 与 MAC 扫描": "IP & MAC Scan",

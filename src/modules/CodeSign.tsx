@@ -1,7 +1,9 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { open } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { t, tf } from "../lib/i18n";
 import {
+  isTauri,
   codesignCollectFiles,
   codesignCreateCa,
   codesignDeleteCa,
@@ -71,6 +73,10 @@ const OUT_MODE_LABEL: Record<CodeSignOutputMode, string> = {
   outDir: "输出到目录",
 };
 
+/** 签发数字签名证书的默认身份信息：直接作为输入框初值与签发后的回落值，避免空表单无法直接签发。 */
+const DEFAULT_ID_CN = "Qingqiuhu Digital Signature";
+const DEFAULT_ID_ORG = "Qingqiuhu Technology Co., Ltd.";
+
 function fmtDate(iso?: string | null): string {
   if (!iso) return "—";
   const d = new Date(iso);
@@ -117,6 +123,25 @@ function splitCsv(text: string): string[] {
     .filter(Boolean);
 }
 
+/** 目录 / 文件浏览结果统一为数组；取消返回空数组。 */
+function toPaths(picked: string | string[] | null): string[] {
+  if (!picked) return [];
+  return Array.isArray(picked) ? picked : [picked];
+}
+
+/** 把新选择的路径按行并入文本框，去重且不覆盖用户已填内容。 */
+function appendPaths(current: string, picked: string[]): string {
+  const lines = splitLines(current);
+  const seen = new Set(lines);
+  for (const p of picked) {
+    if (!seen.has(p)) {
+      lines.push(p);
+      seen.add(p);
+    }
+  }
+  return lines.join("\n");
+}
+
 function boolText(v: boolean): string {
   return v ? t("是") : t("否");
 }
@@ -150,8 +175,8 @@ export default function CodeSign() {
   const [activeCa, setActiveCa] = useState("");
 
   // ---- 证书身份：签发签名证书 ----
-  const [idCn, setIdCn] = useState("");
-  const [idOrg, setIdOrg] = useState("");
+  const [idCn, setIdCn] = useState(DEFAULT_ID_CN);
+  const [idOrg, setIdOrg] = useState(DEFAULT_ID_ORG);
   const [idDays, setIdDays] = useState(730);
 
   // ---- 证书身份：导入 PFX ----
@@ -291,10 +316,39 @@ export default function CodeSign() {
       t("数字签名证书已签发。"),
     );
     if (created) {
-      setIdCn("");
-      setIdOrg("");
+      setIdCn(DEFAULT_ID_CN);
+      setIdOrg(DEFAULT_ID_ORG);
       await refresh();
     }
+  }
+
+  async function pickPaths(directory: boolean, multiple: boolean, title: string): Promise<string[]> {
+    if (!isTauri) {
+      setError(t("浏览选择需要在桌面应用中使用。"));
+      return [];
+    }
+    try {
+      const picked = await open({ directory, multiple, title });
+      return toPaths(picked);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      return [];
+    }
+  }
+
+  async function pickSignPaths(directory: boolean) {
+    const picked = await pickPaths(
+      directory,
+      true,
+      directory ? t("选择要签名的目录") : t("选择要签名的文件"),
+    );
+    if (picked.length === 0) return;
+    setSignPathsText((cur) => appendPaths(cur, picked));
+  }
+
+  async function pickOutDir() {
+    const picked = await pickPaths(true, false, t("选择输出目录"));
+    if (picked.length > 0) setOutDir(picked[0]);
   }
 
   async function importPfx() {
@@ -694,7 +748,7 @@ export default function CodeSign() {
                   className="input mono"
                   value={idCn}
                   onChange={(e) => setIdCn(e.target.value)}
-                  placeholder="Qingqiuhu Digital Signature"
+                  placeholder={DEFAULT_ID_CN}
                 />
               </div>
               <div className="field" style={{ flex: "1 1 240px" }}>
@@ -704,7 +758,7 @@ export default function CodeSign() {
                   className="input"
                   value={idOrg}
                   onChange={(e) => setIdOrg(e.target.value)}
-                  placeholder="Qingqiuhu Technology Co., Ltd."
+                  placeholder={DEFAULT_ID_ORG}
                 />
               </div>
               <div className="field" style={{ width: 140 }}>
@@ -951,13 +1005,42 @@ export default function CodeSign() {
             </div>
 
             <div className="field" style={{ marginTop: 12 }}>
-              <label htmlFor="cs-paths">{t("文件或目录路径（每行一个）")}</label>
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 8,
+                  marginBottom: 6,
+                  flexWrap: "wrap",
+                }}
+              >
+                <label htmlFor="cs-paths">{t("文件或目录路径（每行一个）")}</label>
+                <span style={{ display: "flex", gap: 6 }}>
+                  <button
+                    className="btn"
+                    type="button"
+                    disabled={signing}
+                    onClick={() => void pickSignPaths(true)}
+                  >
+                    {t("选择目录")}
+                  </button>
+                  <button
+                    className="btn"
+                    type="button"
+                    disabled={signing}
+                    onClick={() => void pickSignPaths(false)}
+                  >
+                    {t("选择文件")}
+                  </button>
+                </span>
+              </div>
               <textarea
                 id="cs-paths"
                 className="textarea mono"
                 value={signPathsText}
                 onChange={(e) => setSignPathsText(e.target.value)}
-                placeholder={"C:\\build\\app.exe\nC:\\build\\dist"}
+                placeholder={"C:////build////app.exe//nC:////build////dist"}
                 disabled={signing}
               />
             </div>
@@ -1023,14 +1106,25 @@ export default function CodeSign() {
             {outputMode === "outDir" && (
               <div className="field" style={{ marginTop: 10 }}>
                 <label htmlFor="cs-outdir">{t("输出目录")}</label>
-                <input
-                  id="cs-outdir"
-                  className="input mono"
-                  value={outDir}
-                  onChange={(e) => setOutDir(e.target.value)}
-                  placeholder="C:\\signed"
-                  disabled={signing}
-                />
+                <div style={{ display: "flex", gap: 8 }}>
+                  <input
+                    id="cs-outdir"
+                    className="input mono"
+                    style={{ flex: 1 }}
+                    value={outDir}
+                    onChange={(e) => setOutDir(e.target.value)}
+                    placeholder="C:////signed"
+                    disabled={signing}
+                  />
+                  <button
+                    className="btn"
+                    type="button"
+                    disabled={signing}
+                    onClick={() => void pickOutDir()}
+                  >
+                    {t("选择目录")}
+                  </button>
+                </div>
               </div>
             )}
 

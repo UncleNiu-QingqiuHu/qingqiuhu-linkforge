@@ -4,6 +4,7 @@
 //! 与 `src/lib/types.ts` 一一对应。前端不硬编码模块清单，
 //! 而是由 [`app_info`] 返回，平台差异在这里统一收敛。
 
+use chrono::Datelike;
 use qqhu_core::{
     calc_from_cidr_combo, calc_subnet, calc_subnet_v6, parse_scan_scope,
     subdivide_ipv4_equal_children, DiagnosticReport, IpScanReport, MacScanReport, OuiDb,
@@ -29,7 +30,17 @@ pub const AUTHOR_QQ_GROUP: &str = "292621190";
 pub const WEBSITE_URL: &str = "https://www.qingqiuhu.com";
 pub const REPO_URL: &str = "https://github.com/UncleNiu-QingqiuHu/qingqiuhu-linkforge.git";
 pub const COMMUNITY_URL: &str = "https://www.pheks.com/community/";
-pub const COPYRIGHT: &str = "Copyright © 2025-2026 Mr. Z";
+/// 版权起始年份；结束年份取运行时当前年份，跨年后无需发版即可自动顺延。
+const COPYRIGHT_START_YEAR: i32 = 2025;
+
+/// 生成版权声明：起始年与当前年相同显示单年，否则显示年份区间。
+pub fn copyright_line(year: i32) -> String {
+    if year > COPYRIGHT_START_YEAR {
+        format!("Copyright © {COPYRIGHT_START_YEAR}-{year} Mr. Z")
+    } else {
+        format!("Copyright © {COPYRIGHT_START_YEAR} Mr. Z")
+    }
+}
 pub const LICENSE_NAME: &str = "MIT License";
 
 /// 许可全文在编译期嵌入，运行期不依赖外部文件（避免打包漏带）。
@@ -148,7 +159,7 @@ pub fn about_info() -> AboutInfo {
         website: WEBSITE_URL.into(),
         repository: REPO_URL.into(),
         community: COMMUNITY_URL.into(),
-        copyright: COPYRIGHT.into(),
+        copyright: copyright_line(chrono::Local::now().year()),
         license: LICENSE_NAME.into(),
         data_root: data.root.display().to_string(),
         data_mode: data.mode.display().into(),
@@ -928,6 +939,19 @@ mod tests {
         assert!(LICENSE_TEXT.contains("MIT License"));
         assert!(LICENSE_TEXT.contains("Mr. Z"));
         assert!(!LICENSE_TEXT.contains("[year]"), "许可占位符必须已替换");
+    }
+
+    /// 版权年份必须跟随运行年份自动顺延，而不是写死在常量里。
+    #[test]
+    fn copyright_tracks_current_year() {
+        assert_eq!(copyright_line(2025), "Copyright © 2025 Mr. Z");
+        assert_eq!(copyright_line(2026), "Copyright © 2025-2026 Mr. Z");
+        assert_eq!(copyright_line(2027), "Copyright © 2025-2027 Mr. Z");
+        let now = chrono::Local::now().year();
+        assert!(
+            copyright_line(now).contains(&now.to_string()),
+            "版权声明应包含当前年份 {now}"
+        );
     }
 
     #[test]

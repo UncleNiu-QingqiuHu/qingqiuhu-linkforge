@@ -16,14 +16,7 @@ export default function Sidebar({ info, modules, active, onSelect }: Props) {
         <img className="brand-mark" src="/logo.svg" alt="" aria-hidden="true" />
         <div className="brand-text">
           <div className="brand-title">{t("青丘湖Linkforge")}</div>
-          <div className="brand-meta">
-            <span className="brand-sub">qingqiuhu-linkforge</span>
-            {info && (
-              <span className="badge brand-os" title={info.osSummary}>
-                {t(info.osSummary)}
-              </span>
-            )}
-          </div>
+          <div className="brand-sub">qingqiuhu-linkforge</div>
         </div>
       </div>
 
@@ -49,7 +42,9 @@ export default function Sidebar({ info, modules, active, onSelect }: Props) {
         </div>
         <div className="foot-line">
           <span>{t("平台")}</span>
-          <span>{info ? info.platformDisplay : "—"}</span>
+          <span title={info ? info.osSummary : undefined}>
+            {info ? t(info.osSummary || info.platformDisplay) : "—"}
+          </span>
         </div>
         <div className="foot-line">
           <span>{t("权限")}</span>

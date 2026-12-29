@@ -1,7 +1,7 @@
 {
   "name": "qqhu-workbench",
   "private": true,
-  "version": "4.4.3",
+  "version": "4.4.5",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@tauri-apps/api": "^2",
+    "@tauri-apps/plugin-dialog": "^2.9.0",
     "@tauri-apps/plugin-opener": "^2",
     "react": "^19",
     "react-dom": "^19"
