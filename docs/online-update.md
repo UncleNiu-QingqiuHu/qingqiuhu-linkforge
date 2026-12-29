@@ -77,10 +77,12 @@ Tauri 配置的核心项为：`plugins.updater.pubkey` 写入 minisign 公钥，
 
 1. 同步提升 `Cargo.toml`（`[workspace.package].version`）、`package.json` 与 `src-tauri/tauri.conf.json` 三处版本号，并在 `CHANGELOG.md` 记录变更。
 2. 执行 `pwsh scripts/sign-release.ps1 -StoreDir <证书库目录> -IdentityId <签名身份> -Build -Bundle`，脚本按「签载荷 → 打 NSIS 包并产出 `.exe.sig` → 签安装包」顺序执行，打包阶段需要设置 `TAURI_SIGNING_PRIVATE_KEY`。
-3. 执行 `pwsh scripts/make-update-manifest.ps1 -Notes "<更新说明>"`，脚本读取 `tauri.conf.json` 的版本号，在默认的 `target\release\bundle\nsis` 目录中查找 `*-setup.exe` 与同名 `.sig`，在 `target\release\bundle\latest.json` 生成清单；可用 `-Version`、`-InstallerDir`、`-Target`、`-Tag`、`-Repo`、`-OutFile` 覆盖默认值。
+3. 执行 `pwsh scripts/make-update-manifest.ps1 -Notes "<更新说明>"`，脚本读取 `tauri.conf.json` 的版本号，在默认的 `target\release\bundle\nsis` 目录中查找 `*-setup.exe` 与同名 `.sig`，在 `target\release\bundle\latest.json` 生成清单；可用 `-Version`、`-InstallerDir`、`-Target`、`-Tag`、`-Repo`、`-OutFile`、`-AssetName` 覆盖默认值，安装包文件名含非 ASCII 字符时清单 `url` 自动改用规范化英文资产名。
 4. 使用 `gh release create v<版本> <安装包> <安装包>.sig latest.json --title <标题> --notes <说明> --latest` 创建 Release，已有 Release 时改用 `gh release upload ... --clobber` 覆盖上传；清单与安装包、签名文件必须挂在同一个标签下，且**不要勾选 pre-release**，否则 GitHub 的 `releases/latest` 不会指向该版本，客户端会一直检查不到更新。
 
-生成的清单结构如下，`version` 取自 `tauri.conf.json`，`notes` 为更新说明，`pub_date` 为生成时刻的 UTC 时间，安装包下载地址指向 `v<版本>` 标签下经 URL 编码后的安装包文件名：
+GitHub Release 的资产名仅支持 ASCII 字符，上传中文文件名时会被服务端静默清洗（实测 `青丘湖Linkforge_4.4.6_x64-setup.exe` 被截为 `Linkforge_4.4.6_x64-setup.exe`，纯中文名直接变成 `default.cer`），导致清单 `url` 下载 404；因此 `productName` 为「青丘湖Linkforge」时，本机构建产物仍是中文文件名，但上传资产与清单 `url` 必须使用规范化英文资产名 `qingqiuhu-linkforge_<版本>_x64-setup.exe`。`make-update-manifest.ps1` 检测到安装包文件名含非 ASCII 字符时会自动按仓库名与版本生成该资产名，并打印「上传资产名」与提醒，也可用 `-AssetName` 显式指定；发布时须把安装包按该资产名上传（复制改名为资产名后上传，或 REST API 上传时用 `name=` 参数指定），`.sig` 资产名与安装包资产名同名并追加 `.sig` 后缀，`latest.json` 中的 `url` 与 `signature` 必须与实际上传的资产名、`.sig` 内容一致。
+
+生成的清单结构如下，`version` 取自 `tauri.conf.json`，`notes` 为更新说明，`pub_date` 为生成时刻的 UTC 时间，安装包下载地址指向 `v<版本>` 标签下经 URL 编码后的资产名（默认与安装包文件名一致，文件名含非 ASCII 字符时为规范化英文资产名）：
 
 ```json
 {

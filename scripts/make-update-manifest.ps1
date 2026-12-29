@@ -18,7 +18,8 @@ param(
     [string]$Repo = "UncleNiu-QingqiuHu/qingqiuhu-linkforge",
     [string]$Tag,
     [string]$Notes = "",
-    [string]$OutFile
+    [string]$OutFile,
+    [string]$AssetName = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -61,7 +62,22 @@ if ($installer.Name -notmatch [regex]::Escape($Version)) {
     Write-Warning "安装包文件名 $($installer.Name) 不含版本号 $Version，请确认版本一致。"
 }
 
-$encodedName = [Uri]::EscapeDataString($installer.Name)
+# GitHub Release 资产名仅支持 ASCII，中文产品名生成的安装包在上传时改用规范化英文资产名，清单 url 必须与资产名一致
+$uploadName = $AssetName
+if (-not $uploadName) {
+    if ($installer.Name -match '[^\x20-\x7E]') {
+        $repoName = ($Repo -split "/")[-1]
+        $uploadName = "${repoName}_${Version}_x64-setup.exe"
+        Write-Host "==> 安装包文件名含非 ASCII 字符，上传资产名规范化为：$uploadName" -ForegroundColor Yellow
+    } else {
+        $uploadName = $installer.Name
+    }
+}
+if ($uploadName -notmatch '^[A-Za-z0-9._-]+$') {
+    throw "资产名 $uploadName 仅允许 ASCII 字母、数字与 . _ -，请用 -AssetName 指定合法名称。"
+}
+
+$encodedName = [Uri]::EscapeDataString($uploadName)
 $url = "https://github.com/$Repo/releases/download/$Tag/$encodedName"
 $pubDate = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
 
@@ -86,9 +102,14 @@ Set-Content -Path $OutFile -Value $json -Encoding utf8NoBOM
 
 Write-Host "已生成更新清单：$OutFile" -ForegroundColor Green
 Write-Host "安装包：$($installer.FullName)"
+Write-Host "上传资产名：$uploadName"
+if ($uploadName -ne $installer.Name) {
+    Write-Host "注意：安装包本地文件名与上传资产名不同，请按「$uploadName」上传（复制改名后上传，或 REST API 以 name 参数指定），否则更新清单下载地址会 404。" -ForegroundColor Yellow
+}
 Write-Host "下载地址：$url"
 Write-Host ""
 Write-Host "发布步骤（GitHub Release 不要勾选 prerelease，否则 releases/latest 不会指向它）：" -ForegroundColor Cyan
-Write-Host "  gh release create $Tag `"$($installer.FullName)`" `"$sigPath`" `"$OutFile`" --title `"$Tag`" --notes `"$Notes`" --latest"
+Write-Host "  1. 将安装包以资产名「$uploadName」与同名 .sig、latest.json 一起上传到 $Tag Release"
+Write-Host "  2. 或用 gh：gh release create $Tag `"$($installer.FullName)`" `"$sigPath`" `"$OutFile`" --title `"$Tag`" --notes `"$Notes`" --latest（安装包需先改名为 $uploadName）"
 Write-Host "若该 Release 已存在，改用：" -ForegroundColor DarkGray
-Write-Host "  gh release upload $Tag `"$($installer.FullName)`" `"$sigPath`" `"$OutFile`" --clobber"
+Write-Host "  gh release upload $Tag `"$($installer.FullName)`" `"$sigPath`" `"$OutFile`" --clobber（安装包需先改名为 $uploadName）"

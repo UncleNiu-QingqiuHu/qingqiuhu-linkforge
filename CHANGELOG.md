@@ -4,6 +4,11 @@
 > 从 4.0.0 起，本项目改用 Rust + Tauri 重写。下方 `3.x` 记录属于 Python + tkinter 实现，
 > 该实现已归档到 `legacy/python-v3` 分支，仅保留查阅。
 
+## [Unreleased]
+
+### 修复
+- **在线更新清单脚本兼容中文安装包名**：GitHub Release 资产名仅支持 ASCII，中文文件名上传会被服务端静默清洗（`青丘湖Linkforge_4.4.6_x64-setup.exe` 被截为 `Linkforge_4.4.6_x64-setup.exe`）导致清单下载地址 404；`scripts/make-update-manifest.ps1` 新增 `-AssetName` 参数，并在安装包文件名含非 ASCII 字符时自动改用规范化英文资产名 `qingqiuhu-linkforge_<版本>_x64-setup.exe` 写入清单 `url`，同时输出上传资产名与上传提醒，`docs/online-update.md` 补充发布时按资产名上传的说明。
+
 ## [4.4.6] — 2026-12-30
 
 ### 变更
