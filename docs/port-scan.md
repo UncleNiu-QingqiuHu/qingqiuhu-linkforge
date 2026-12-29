@@ -257,7 +257,7 @@ reports/portscan/<任务编号>/
 }
 ```
 
-数据根目录按运行形态自动确定：开发态（`pnpm app:dev` / `cargo tauri dev`）落在仓库根目录；便携版或绿色版落在可执行文件同级（存在 `portable.flag`，或同级已有 `pki/` `reports/` `agent/` `config/` 目录之一）；安装版（NSIS / MSI / `.app` / AppImage）落在用户数据目录下的 `QingqiuhuNetworkWorkbench` 子目录（Windows 为 `%LOCALAPPDATA%\QingqiuhuNetworkWorkbench`）；也可通过 `QQHU_DATA_DIR` 环境变量强制指定数据根目录。
+数据根目录按运行形态自动确定：开发态（`pnpm app:dev` / `cargo tauri dev`）落在仓库根目录；便携版或绿色版落在可执行文件同级（存在 `portable.flag`，或同级已有 `pki/` `reports/` `agent/` `config/` 目录之一）；安装版（NSIS / MSI / `.app` / AppImage）落在用户数据目录下的 `QingqiuhuLinkforge` 子目录（Windows 为 `%LOCALAPPDATA%\QingqiuhuLinkforge`）；也可通过 `QQHU_DATA_DIR` 环境变量强制指定数据根目录。
 
 工具路径覆盖与同意记录都保存在本地配置文件中，不加密也不随账号同步；在更换机器、切换数据目录或多人共用同一操作系统的场景下，每位使用者都应以自己的账号重新阅读并同意协议。
 

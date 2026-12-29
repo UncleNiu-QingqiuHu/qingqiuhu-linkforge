@@ -4,6 +4,12 @@
 > 从 4.0.0 起，本项目改用 Rust + Tauri 重写。下方 `3.x` 记录属于 Python + tkinter 实现，
 > 该实现已归档到 `legacy/python-v3` 分支，仅保留查阅。
 
+## [4.4.6] — 2026-12-30
+
+### 变更
+- **用户数据目录更名并自动迁移**：安装版用户数据目录由旧名 `QingqiuhuNetworkWorkbench` 统一改为 `QingqiuhuLinkforge`，升级后首次启动自动把旧目录中的 `pki`、`reports`、`agent`、`config`、`codesign` 复制到新目录并保留旧目录不删除；`scripts/sign-release.ps1`、`docs/code-signing.md`、`docs/port-scan.md` 与中英文 README 中的默认证书库路径同步更新。
+- **桌面快捷方式显示名改为「青丘湖Linkforge」**：`src-tauri/tauri.conf.json` 的 `productName` 改为「青丘湖Linkforge」，`mainBinaryName` 保持 `qingqiuhu-linkforge` 使可执行文件名、程序数据目录与更新校验逻辑不受影响；安装后桌面与开始菜单快捷方式名称、默认安装目录及卸载注册表项随产品名变为中文，安装包文件名变为 `青丘湖Linkforge_<版本>_x64-setup.exe`（发布脚本按通配符匹配版本，更新清单对下载地址做 URL 编码）。从 4.4.5 升级的机器需要先手动卸载一次旧版，避免旧目录与旧快捷方式残留。
+
 ## [4.4.5] — 2026-12-29
 
 ### 变更
@@ -101,7 +107,7 @@
 ## [4.0.1] — 2026-12-25
 
 ### 修复
-- **统一产品命名**：中文名称统一为「青丘湖Linkforge」，英文名称与包名统一为 `qingqiuhu-linkforge`；Tauri `productName` 与 `mainBinaryName`、窗口标题、托盘提示、侧栏标题与副标题、关于页、Agent 提示词、报告页脚、安装包与主程序文件名、README 及文档同步更新，侧栏副标题文字改为 `qingqiuhu-linkforge` 并去掉强制大写。内部 crate 名（`qqhu-*`）、数据目录 `QingqiuhuNetworkWorkbench` 与 Tauri identifier `net.qingqiuhu.workbench` 保持原值，避免既有用户数据、凭据与升级路径失效。
+- **统一产品命名**：中文名称统一为「青丘湖Linkforge」，英文名称与包名统一为 `qingqiuhu-linkforge`；Tauri `productName` 与 `mainBinaryName`、窗口标题、托盘提示、侧栏标题与副标题、关于页、Agent 提示词、报告页脚、安装包与主程序文件名、README 及文档同步更新，侧栏副标题文字改为 `qingqiuhu-linkforge` 并去掉强制大写。内部 crate 名（`qqhu-*`）、数据目录（后续统一更名为 `QingqiuhuLinkforge`）与 Tauri identifier `net.qingqiuhu.workbench` 保持原值，避免既有用户数据、凭据与升级路径失效。
 - **修复安装包图标**：在 `src-tauri/tauri.conf.json` 的 `bundle.windows.nsis` 中显式配置 `installerIcon` 与 `uninstallerIcon` 指向 `icons/icon.ico`，修复 NSIS 安装包与卸载程序沿用默认蓝色下载箭头图标的问题，使安装包、主程序、窗口、托盘与关于页统一使用盾牌网络拓扑图标。
 
 ### 实测

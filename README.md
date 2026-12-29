@@ -73,7 +73,7 @@ cargo test        # 跑 Rust 单测
 |---|---|
 | 开发态（`cargo tauri dev`） | 仓库根 |
 | 便携版 / 绿色版 | 可执行文件同级（`portable.flag`，或同级已有 `pki/` `reports/` `agent/` `config/`） |
-| 安装版（NSIS / MSI / .app / AppImage） | 用户数据目录：`%LOCALAPPDATA%\QingqiuhuNetworkWorkbench`、`~/Library/Application Support/…`、`$XDG_DATA_HOME/…` |
+| 安装版（NSIS / MSI / .app / AppImage） | 用户数据目录：`%LOCALAPPDATA%\QingqiuhuLinkforge`、`~/Library/Application Support/…`、`$XDG_DATA_HOME/…` |
 
 「关于」页会显示实际路径并提供「打开目录」。
 

@@ -20,7 +20,10 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 /// 用户数据目录下的应用子目录名。
-pub const DATA_DIR_NAME: &str = "QingqiuhuNetworkWorkbench";
+pub const DATA_DIR_NAME: &str = "QingqiuhuLinkforge";
+
+/// 旧版安装包使用的数据目录名；升级后首次启动时把其中数据复制到新目录，旧目录保留不删除。
+const LEGACY_DATA_DIR_NAMES: [&str; 1] = ["QingqiuhuNetworkWorkbench"];
 
 /// 便携模式标记文件。放在可执行文件同级即强制原地写。
 pub const PORTABLE_FLAG: &str = "portable.flag";
@@ -29,7 +32,9 @@ pub const PORTABLE_FLAG: &str = "portable.flag";
 pub const MIGRATED_NOTE: &str = "MIGRATED.txt";
 
 /// 旧版本留在可执行文件同级的目录。命中任意一个即认定是绿色版布局。
-pub const LEGACY_DIRS: [&str; 4] = ["pki", "reports", "agent", "config"];
+///
+/// `codesign` 为后续版本新增的签名身份目录，一并纳入可确保目录改名迁移时不丢签名身份。
+pub const LEGACY_DIRS: [&str; 5] = ["pki", "reports", "agent", "config", "codesign"];
 
 /// 数据根目录的落点。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -159,16 +164,13 @@ fn resolve() -> Result<DataRootInfo, PathError> {
             let target = user_data_root()?;
             ensure_writable(&target)?;
             // 绿色版被放进受保护目录（如 Program Files）时必须搬数据，
-            // 否则用户的 CA 与证书会跟着写权限一起消失。
-            let migrated = match &migrate_from {
-                Some(from) => migrate_legacy(from, &target),
-                None => Vec::new(),
-            };
+            // 否则用户的 CA 与证书会跟着写权限一起消失；目录更名后的旧版数据也在同一步迁入。
+            let (migrated, migrated_from) = migrate_into_user_data(&target, migrate_from.as_deref());
             Ok(DataRootInfo {
                 root: target,
                 mode: DataRootMode::UserData,
                 migrated,
-                migrated_from: migrate_from,
+                migrated_from,
             })
         }
     }
@@ -192,6 +194,36 @@ pub enum RootPlan {
 ///
 /// 只在 release 分支的 [`resolve`] 与单测里调用：开发态固定落仓库根，
 /// 走不到这里，所以 debug 构建需要豁免 dead_code。
+/// 把旧位置数据复制到用户数据目录：包括绿色版可执行文件同级目录，以及改名前的旧数据目录。
+///
+/// 返回实际迁移的子目录名与首个有数据迁入的来源目录；目标已存在的目录不覆盖，旧目录保留。
+fn migrate_into_user_data(
+    target: &Path,
+    exe_migrate_from: Option<&Path>,
+) -> (Vec<String>, Option<PathBuf>) {
+    let mut migrated = Vec::new();
+    let mut source = exe_migrate_from.map(Path::to_path_buf);
+    if let Some(from) = exe_migrate_from {
+        migrated.extend(migrate_legacy(from, target));
+    }
+    if let Some(parent) = target.parent() {
+        for old in LEGACY_DATA_DIR_NAMES {
+            let src = parent.join(old);
+            if src == target || !src.is_dir() {
+                continue;
+            }
+            let moved = migrate_legacy(&src, target);
+            if !moved.is_empty() {
+                migrated.extend(moved);
+                if source.is_none() {
+                    source = Some(src);
+                }
+            }
+        }
+    }
+    (migrated, source)
+}
+
 fn plan_root(exe: &Path, exe_writable: bool) -> RootPlan {
     if !is_portable(exe) {
         return RootPlan::UserData { migrate_from: None };
@@ -331,7 +363,7 @@ pub fn migrate_legacy(from: &Path, to: &Path) -> Vec<String> {
 
     if !done.is_empty() {
         let note = format!(
-            "以下数据由旧版本（可执行文件同级目录）迁移而来：{}\r\n\
+            "以下数据由旧版本数据目录迁移而来：{}\r\n\
              来源：{}\r\n\
              时间：{}\r\n\
              \r\n\
@@ -643,6 +675,36 @@ mod tests {
         // 有标记但目录可写：原地
         assert_eq!(plan_root(&exe, true), RootPlan::InPlace);
         std::fs::remove_dir_all(&exe).ok();
+    }
+
+    #[test]
+    fn data_dir_uses_current_project_name() {
+        assert_eq!(DATA_DIR_NAME, "QingqiuhuLinkforge");
+        assert!(LEGACY_DATA_DIR_NAMES.contains(&"QingqiuhuNetworkWorkbench"));
+    }
+
+    #[test]
+    fn renamed_data_dir_migrates_old_user_data() {
+        let base = tempdir("renamed-data");
+        let old = base.join("QingqiuhuNetworkWorkbench");
+        let target = base.join(DATA_DIR_NAME);
+        std::fs::create_dir_all(old.join("pki/certs/demo")).unwrap();
+        std::fs::create_dir_all(old.join("codesign/identities")).unwrap();
+        std::fs::create_dir_all(old.join("agent")).unwrap();
+        std::fs::write(old.join("pki/certs/demo/key.pem"), b"key").unwrap();
+        std::fs::write(old.join("codesign/identities/meta.json"), b"{}").unwrap();
+        std::fs::write(old.join("agent/config.json"), b"{}").unwrap();
+
+        let (moved, source) = migrate_into_user_data(&target, None);
+        assert!(moved.contains(&"pki".to_string()));
+        assert!(moved.contains(&"codesign".to_string()));
+        assert!(moved.contains(&"agent".to_string()));
+        assert_eq!(source.as_deref(), Some(old.as_path()));
+        assert_eq!(std::fs::read(target.join("pki/certs/demo/key.pem")).unwrap(), b"key");
+        assert_eq!(std::fs::read(target.join("codesign/identities/meta.json")).unwrap(), b"{}");
+        assert!(target.join(MIGRATED_NOTE).is_file());
+        assert!(old.join("pki/certs/demo/key.pem").is_file(), "旧目录应保留不删除");
+        std::fs::remove_dir_all(&base).ok();
     }
 
     #[test]

@@ -17,7 +17,7 @@
     私钥以随机口令加密存储，口令在系统凭据管理器中，不落在仓库。
 
 .EXAMPLE
-    pwsh scripts\sign-release.ps1 -StoreDir "$env:LOCALAPPDATA\QingqiuhuNetworkWorkbench\codesign" `
+    pwsh scripts\sign-release.ps1 -StoreDir "$env:LOCALAPPDATA\QingqiuhuLinkforge\codesign" `
         -IdentityId 3ba705b8d692 -Build -Bundle
 #>
 param(

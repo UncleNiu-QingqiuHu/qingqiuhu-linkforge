@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "qingqiuhu-linkforge",
+  "productName": "青丘湖Linkforge",
   "mainBinaryName": "qingqiuhu-linkforge",
-  "version": "4.4.5",
+  "version": "4.4.6",
   "identifier": "net.qingqiuhu.workbench",
   "build": {
     "beforeDevCommand": "pnpm dev",

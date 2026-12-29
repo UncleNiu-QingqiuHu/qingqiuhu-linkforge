@@ -65,7 +65,7 @@ Reports, the certificate store (including private keys), Agent configuration and
 |---|---|
 | Development (`cargo tauri dev`) | Repository root |
 | Portable build | Next to the executable (`portable.flag`, or an existing `pki/` `reports/` `agent/` `config/` directory) |
-| Installed build (NSIS / MSI / .app / AppImage) | User data directory: `%LOCALAPPDATA%\QingqiuhuNetworkWorkbench`, `~/Library/Application Support/…`, `$XDG_DATA_HOME/…` |
+| Installed build (NSIS / MSI / .app / AppImage) | User data directory: `%LOCALAPPDATA%\QingqiuhuLinkforge`, `~/Library/Application Support/…`, `$XDG_DATA_HOME/…` |
 
 The About page shows the actual path and offers an "Open folder" button.
 
