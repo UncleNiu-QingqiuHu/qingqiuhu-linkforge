@@ -972,6 +972,31 @@ export const EN: Record<string, string> = {
   "打开 nmap.org 下载页获取 Windows 自安装版（nmap-*-setup.exe）并按向导安装，默认位于 Program Files (x86)\\Nmap；也可以直接使用随包 ThirdParty\\Nmap 便携目录，页面仍未识别时在「配置路径」中填入 nmap.exe 的绝对路径，或设置环境变量 QQHU_NMAP。": "Open the nmap.org download page and get the Windows self-installer (nmap-*-setup.exe), install it with the wizard (default location Program Files (x86)\\Nmap); you can also use the bundled ThirdParty\\Nmap portable folder; if it is still not detected, enter the absolute path of nmap.exe under Configure Paths or set the QQHU_NMAP environment variable.",
   "打开 GitHub Releases 页面下载与系统匹配的压缩包（Windows 选文件名含 windows 的资产，通常为 fscan_*_windows_amd64.zip），解压得到 fscan.exe，在页面「配置路径」中填入该 exe 的绝对路径，或设置环境变量 QQHU_FSCAN；fscan 属于主动探测工具，请仅在已获授权的环境使用。": "Open the GitHub Releases page and download the archive matching your system (on Windows choose the asset containing windows, usually fscan_*_windows_amd64.zip), extract fscan.exe, then enter the absolute path of that exe under Configure Paths or set the QQHU_FSCAN environment variable; fscan is an active probing tool, so use it only in authorized environments.",
 
+
+  // ---------------------------------------------------------------- 端口扫描：进阶模式
+  "扫描模式": "Scan Mode",
+  "标准扫描": "Standard Scan",
+  "进阶：自定义命令": "Advanced: Custom Commands",
+  "按目标、端口范围与扫描深度由应用组装外部工具命令，并融合生成详细报告": "The app assembles external tool commands from target, port scope and scan depth, then merges results into a detailed report",
+  "自由勾选 1–3 个工具并填写各自的命令，应用按 RustScan → Nmap → fscan 顺序执行并汇总报告": "Pick any 1–3 tools and enter a command for each; the app runs them in RustScan → Nmap → fscan order and merges the report",
+  "自定义命令模式不单独填写目标与端口，请在下方每个工具的命令中包含目标与端口参数。": "Custom command mode does not take a separate target or port scope; include the target and port arguments in each tool's command below.",
+  "勾选要执行的工具（可多选），并为每个工具填写命令；命令首词为工具名时会自动剥离，其余参数直接传给该工具，不经过 shell，管道、重定向与 && 不会被解释。": "Tick the tools to run (multiple allowed) and enter a command for each; a leading tool name is stripped automatically and the remaining arguments are passed directly to that tool without a shell, so pipes, redirection and && are not interpreted.",
+  "填入示例": "Fill Example",
+  "{0} 自定义命令": "{0} custom command",
+  "未找到可执行文件时无法勾选，请先在下方「外部工具」中下载安装或配置路径。": "Cannot be selected while the executable is missing; download/install it in External Tools below or configure its path first.",
+  "单工具超时": "Per-tool Timeout",
+  "秒": "sec",
+  "每种工具单次执行的最长时间（10–7200 秒），超时会被强制结束并在报告中告警，可随时点击取消扫描": "Maximum runtime for each tool invocation (10–7200 s); on timeout the tool is terminated and a warning is recorded in the report; you can cancel a scan at any time",
+  "为保证报告可结构化解析，应用会自动补充输出参数：RustScan 缺少时补 -g --no-banner，Nmap 追加 -oX 输出 XML，fscan 追加 -f json -o 输出 JSON，实际执行命令会完整写入报告与 raw/commands.txt；命令中的同名输出参数以追加的为准。": "To make reports parseable, the app appends output parameters: RustScan gets -g --no-banner when missing, Nmap gets -oX for XML output and fscan gets -f json -o for JSON output; the actual executed command is recorded in the report and raw/commands.txt, and appended output parameters take precedence over duplicates in your command.",
+  "请至少勾选一个工具并填写命令。": "Please select at least one tool and enter its command.",
+  "所选工具缺少可执行文件：{0}，请先下载安装或配置路径。": "The selected tools are missing executables: {0}. Download/install them or configure their paths first.",
+  "已勾选 {0}，请填写对应的命令或取消勾选。": "{0} is selected; enter its command or untick it.",
+  "用户填写的命令": "Commands Entered by User",
+  "进阶模式实际执行命令与输出留痕；完整说明与原始输出清单见 report.md": "Actual executed commands and output trail in advanced mode; see report.md for full methodology and raw output list",
+  "{0} 秒": "{0} s",
+  "自定义命令的输出中未解析到开放端口。可能是命令未包含目标或端口、输出格式无法解析、执行失败或目标未开放所测端口，请结合原始输出复核。": "No open ports were parsed from the custom command output. The command may lack target or port arguments, use an unparseable output format, have failed, or the target may not expose the tested ports; review the raw outputs.",
+  "未产生结构化风险发现条目；请结合端口清单与原始输出核对，风险等级不代表绝对安全。": "No structured findings were produced; review the port list and raw outputs, as risk levels do not guarantee safety.",
+
   // ---------------------------------------------------------------- 占位
   "该模块尚未实现，按里程碑逐个交付。计划能力：":
     "This module is not implemented yet; delivered milestone by milestone. Planned capabilities:",

@@ -3,7 +3,7 @@
 //! 扫描编排与报告生成都在 `qqhu-portscan`，这里只负责把 Tauri 的应用句柄、
 //! 托管状态与数据目录接进去，保持与 `ip_scan_start` 等命令一致的错误口径（String）。
 
-use qqhu_core::{PortScanProgress, PortScanRequest, ToolStatus};
+use qqhu_core::{CustomScanRequest, PortScanProgress, PortScanRequest, ToolStatus};
 use qqhu_portscan::{AgreementStatus, PortScanOutcome, ScanContext};
 use serde::Serialize;
 use std::path::PathBuf;
@@ -104,6 +104,37 @@ pub async fn portscan_start(
         );
     };
     qqhu_portscan::scan(req, &ctx, cancel, on_progress)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// 进阶模式：按用户勾选的 1–3 个工具执行自定义命令并落盘报告。
+#[tauri::command]
+pub async fn portscan_custom_start(
+    app: AppHandle,
+    state: State<'_, PortScanState>,
+    req: CustomScanRequest,
+) -> Result<PortScanOutcome, String> {
+    state.reset();
+    let cancel = state.flag();
+    let h = qqhu_sys::host();
+    let ctx = ScanContext {
+        report_base: crate::paths::portscan_dir(),
+        config_path: config_path(),
+        hostname: h.hostname(),
+        os_summary: h.os_summary(),
+    };
+    let emitter = app.clone();
+    let on_progress = move |p: PortScanProgress| {
+        let _ = emitter.emit(
+            PORTSCAN_PROGRESS_EVENT,
+            PortScanProgressPayload {
+                stage: p.stage,
+                message: p.message,
+            },
+        );
+    };
+    qqhu_portscan::scan_custom(req, &ctx, cancel, on_progress)
         .await
         .map_err(|e| e.to_string())
 }

@@ -256,6 +256,7 @@ export interface IpScanRequest {
 // ---------------------------------------------------------------- 端口扫描
 
 export type ScanDepth = "discover" | "service" | "deep";
+export type ScanMode = "standard" | "custom";
 export type PortScopeKind = "top1000" | "full" | "custom";
 export type RiskLevel = "info" | "low" | "medium" | "high" | "critical";
 
@@ -268,6 +269,17 @@ export interface PortScanAgreementStatus {
   acceptedAt: string;
   hostname: string;
   username: string;
+}
+
+export interface CustomToolCommand {
+  tool: string;
+  command: string;
+}
+
+export interface CustomScanRequest {
+  commands: CustomToolCommand[];
+  timeoutSecs: number;
+  agreementVersion: string;
 }
 
 export interface ToolStatus {
@@ -361,6 +373,9 @@ export interface PortScanParams {
   authorized: boolean;
   agreementVersion: string;
   agreementAcceptedAt: string;
+  mode: ScanMode;
+  customCommands: CustomToolCommand[];
+  customTimeoutSecs: number;
 }
 
 export interface PortScanSummary {

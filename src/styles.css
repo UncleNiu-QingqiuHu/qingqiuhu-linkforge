@@ -2614,3 +2614,95 @@ code {
   color: var(--text-dim);
   overflow-wrap: anywhere;
 }
+
+/* 端口扫描：进阶模式（自定义命令） */
+
+.ps-mode-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px 14px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.ps-custom-tool {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+
+.ps-custom-tool.picked {
+  border-color: rgba(var(--accent-rgb), 0.4);
+  background: var(--accent-soft);
+}
+
+.ps-custom-tool-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+}
+
+.ps-custom-pick {
+  align-items: center;
+  font-size: 13px;
+}
+
+.ps-custom-pick b {
+  font-weight: 500;
+  color: var(--text);
+}
+
+.ps-custom-role {
+  margin-left: 8px;
+  font-size: 12px;
+  color: var(--text-faint);
+}
+
+.ps-example-btn {
+  padding: 2px 10px;
+  font-size: 12px;
+}
+
+.ps-custom-cmd {
+  display: block;
+  width: 100%;
+  min-height: 58px;
+  margin-top: 8px;
+  padding: 8px 10px;
+  resize: vertical;
+  line-height: 1.6;
+}
+
+.ps-custom-tool .ps-dim-note {
+  margin-top: 6px;
+}
+
+.ps-custom-submitted {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+
+.ps-custom-submitted-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.ps-custom-submitted-row + .ps-custom-submitted-row {
+  margin-top: 4px;
+}
+
+.ps-custom-submitted-row code {
+  color: var(--text-dim);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}

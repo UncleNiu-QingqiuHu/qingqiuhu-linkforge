@@ -27,10 +27,11 @@ pub use macscan::{
 pub use model::*;
 pub use mtu::{MtuProbe, MtuReport, DEFAULT_MTU, IPV4_ICMP_OVERHEAD, MAX_MTU, MIN_MTU};
 pub use portscan::{
-    parse_port_spec, parse_target, FscanServiceInfo, HostResult, PortEntry, PortScanParams,
-    PortScanProgress, PortScanReport, PortScanRequest, PortScanSummary, PortScopeKind, RiskLevel,
-    ScanDepth, ScanFinding, ScanScriptOutput, StageRecord, TargetInput, TargetKind, ToolStatus,
-    MAX_PORTSCAN_HOSTS, PORTSCAN_AGREEMENT_VERSION,
+    parse_port_spec, parse_target, CustomScanRequest, CustomToolCommand, FscanServiceInfo,
+    HostResult, PortEntry, PortScanParams, PortScanProgress, PortScanReport, PortScanRequest,
+    PortScanSummary, PortScopeKind, RiskLevel, ScanDepth, ScanFinding, ScanMode, ScanScriptOutput,
+    StageRecord, TargetInput, TargetKind, ToolStatus, MAX_PORTSCAN_HOSTS,
+    PORTSCAN_AGREEMENT_VERSION,
 };
 pub use quality::compute_network_quality;
 pub use subnet::{calc_from_cidr_combo, calc_subnet, subdivide_ipv4_equal_children, SubnetCalcResult};

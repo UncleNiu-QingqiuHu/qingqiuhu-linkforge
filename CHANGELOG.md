@@ -4,6 +4,15 @@
 > 从 4.0.0 起，本项目改用 Rust + Tauri 重写。下方 `3.x` 记录属于 Python + tkinter 实现，
 > 该实现已归档到 `legacy/python-v3` 分支，仅保留查阅。
 
+## [4.2.0] — 2026-12-29
+
+### 新增
+- **端口扫描进阶模式（自定义命令）**：在「端口扫描」页新增「标准扫描 / 进阶：自定义命令」模式切换，进阶模式可勾选 RustScan、Nmap、fscan 中的任意 1 个、2 个或 3 个并自由填写命令，按固定顺序 RustScan → Nmap → fscan 执行。命令经独立分词器按参数传递给所选工具的可执行文件，不经过 shell，也不会执行用户输入中的其他程序；应用自动补充 RustScan `-g --no-banner`、Nmap `-oX raw/custom_nmap.xml` 与 fscan `-f json -o raw/custom_fscan.json` 输出参数，并对可解析输出做结构化融合生成同结构的 `report.md`/`report.json`，报告新增「二、自定义命令与执行记录」章节；新增 `qqhu-core` 的 `ScanMode`/`CustomToolCommand`/`CustomScanRequest`、`qqhu-portscan/src/custom.rs`、`scan_custom` 与 Tauri 命令 `portscan_custom_start`，授权协议门禁与取消机制与标准模式一致，单工具超时可配置 10–7200 秒。
+
+### 实测
+- `cargo test`：工作区 **367 通过 / 0 失败 / 7 忽略**，其中 `qqhu-portscan` 27 通过 / 4 忽略（新增命令分词、工具选择归一化、输出参数规范化、自定义模式报告渲染与协议门禁单测）；四条真实工具回环用例手动执行通过，其中三工具自定义命令回环 20.4 秒解析出 1 台主机、2 个开放端口并生成「二、自定义命令与执行记录」，单工具回环 1.4 秒正常生成报告，标准模式两条回环用例回归通过。
+- `pnpm build` 通过；浏览器预览确认模式切换与进阶面板布局。
+
 ## [4.1.0] — 2026-12-29
 
 ### 新增

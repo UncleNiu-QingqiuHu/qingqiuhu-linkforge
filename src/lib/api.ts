@@ -18,6 +18,7 @@ import type {
   MacScanProgress,
   MacScanReport,
   MacScanRequest,
+  CustomScanRequest,
   PortScanAgreementStatus,
   PortScanOutcome,
   PortScanProgress,
@@ -365,6 +366,11 @@ export async function portScanSetToolPath(key: string, path: string): Promise<To
 export async function startPortScan(req: PortScanRequest): Promise<PortScanOutcome> {
   if (!isTauri) throw new Error("端口扫描需要 Rust 后端，请在 Tauri 窗口中运行。");
   return invoke<PortScanOutcome>("portscan_start", { req });
+}
+
+export async function startCustomPortScan(req: CustomScanRequest): Promise<PortScanOutcome> {
+  if (!isTauri) throw new Error("端口扫描需要 Rust 后端，请在 Tauri 窗口中运行。");
+  return invoke<PortScanOutcome>("portscan_custom_start", { req });
 }
 
 export async function cancelPortScan(): Promise<void> {

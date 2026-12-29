@@ -130,6 +130,53 @@ impl RiskLevel {
 
 // ---------------------------------------------------------------- 请求
 
+/// 扫描模式：标准模式按「目标 + 端口范围 + 深度」由应用组装命令；
+/// 进阶模式由用户勾选 1–3 个工具并自由填写各自的命令行（应用只执行这三个工具本身）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ScanMode {
+    #[default]
+    Standard,
+    Custom,
+}
+
+/// 进阶模式中单个工具的自定义命令：`tool` 为 rustscan / nmap / fscan，`command` 为用户填写的完整命令行或参数串。
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CustomToolCommand {
+    pub tool: String,
+    #[serde(default)]
+    pub command: String,
+}
+
+/// 进阶模式扫描请求。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CustomScanRequest {
+    /// 用户勾选的工具及其命令，可为 1–3 个，执行顺序由后端固定为 rustscan → nmap → fscan
+    pub commands: Vec<CustomToolCommand>,
+    /// 单工具执行超时（秒），缺省 900，夹取范围 10–7200
+    #[serde(default = "default_custom_timeout_secs")]
+    pub timeout_secs: u64,
+    /// 用户已同意的授权协议版本，必须与 [`PORTSCAN_AGREEMENT_VERSION`] 一致
+    #[serde(default)]
+    pub agreement_version: String,
+}
+
+fn default_custom_timeout_secs() -> u64 {
+    900
+}
+
+impl Default for CustomScanRequest {
+    fn default() -> Self {
+        Self {
+            commands: Vec::new(),
+            timeout_secs: default_custom_timeout_secs(),
+            agreement_version: String::new(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PortScanRequest {
@@ -149,6 +196,12 @@ pub struct PortScanRequest {
     /// 用户已同意的授权协议版本，必须与 [`PORTSCAN_AGREEMENT_VERSION`] 一致
     #[serde(default)]
     pub agreement_version: String,
+    /// 标准模式固定为 Standard；进阶模式由 `scan_custom` 构造内部请求时置为 Custom
+    #[serde(default)]
+    pub mode: ScanMode,
+    /// 进阶模式下用户原始填写的工具命令（写入报告参数）
+    #[serde(default)]
+    pub custom_commands: Vec<CustomToolCommand>,
 }
 
 fn default_batch_size() -> u32 {
@@ -171,6 +224,8 @@ impl Default for PortScanRequest {
             fscan_poc: false,
             authorized: false,
             agreement_version: String::new(),
+            mode: ScanMode::Standard,
+            custom_commands: Vec::new(),
         }
     }
 }
@@ -534,6 +589,15 @@ pub struct PortScanParams {
     pub agreement_version: String,
     #[serde(default)]
     pub agreement_accepted_at: String,
+    /// standard / custom
+    #[serde(default)]
+    pub mode: ScanMode,
+    /// 进阶模式下用户填写的工具命令
+    #[serde(default)]
+    pub custom_commands: Vec<CustomToolCommand>,
+    /// 进阶模式下单工具超时（秒）
+    #[serde(default)]
+    pub custom_timeout_secs: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -631,6 +695,36 @@ mod tests {
     }
 
     #[test]
+    fn custom_scan_request_defaults_and_serializes_camel_case() {
+        let req: CustomScanRequest = serde_json::from_str(
+            r#"{"commands":[{"tool":"nmap","command":"nmap -Pn -sV 127.0.0.1"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(req.timeout_secs, 900);
+        assert!(req.agreement_version.is_empty());
+        assert_eq!(req.commands.len(), 1);
+        assert_eq!(req.commands[0].tool, "nmap");
+
+        let req = CustomScanRequest {
+            commands: vec![CustomToolCommand {
+                tool: "fscan".into(),
+                command: "-h 127.0.0.1 -p 445".into(),
+            }],
+            timeout_secs: 1200,
+            agreement_version: PORTSCAN_AGREEMENT_VERSION.into(),
+        };
+        let json = serde_json::to_string(&req).unwrap();
+        assert!(json.contains("\"timeoutSecs\":1200"));
+        assert!(json.contains("\"agreementVersion\""));
+        let back: PortScanRequest = serde_json::from_str(
+            r#"{"target":"127.0.0.1","depth":"service","portScope":"top1000"}"#,
+        )
+        .unwrap();
+        assert_eq!(back.mode, ScanMode::Standard);
+        assert!(back.custom_commands.is_empty());
+    }
+
+    #[test]
     fn risk_level_ordering_matches_severity() {
         assert!(RiskLevel::Critical > RiskLevel::High);
         assert!(RiskLevel::High > RiskLevel::Medium);
@@ -658,6 +752,9 @@ mod tests {
                 authorized: false,
                 agreement_version: PORTSCAN_AGREEMENT_VERSION.into(),
                 agreement_accepted_at: "2026-12-29 10:00:00".into(),
+                mode: ScanMode::Standard,
+                custom_commands: vec![],
+                custom_timeout_secs: 0,
             },
             tools: vec![],
             stages: vec![],
@@ -681,6 +778,7 @@ mod tests {
         assert!(json.contains("\"overallRisk\""));
         assert!(json.contains("\"agreementVersion\""));
         assert!(json.contains("\"agreementAcceptedAt\""));
+        assert!(json.contains("\"mode\":\"standard\""));
         assert!(!json.contains("task_id"));
     }
 }

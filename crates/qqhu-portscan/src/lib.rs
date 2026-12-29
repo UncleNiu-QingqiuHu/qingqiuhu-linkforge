@@ -4,6 +4,7 @@
 //! 对外只暴露 [`scan`]、[`tool_statuses`]、[`set_tool_path`] 与结果类型；
 //! 所有外部进程调用都走 [`tools::run_tool`]，统一支持超时、取消与窗口隐藏。
 
+mod custom;
 pub mod knowledge;
 pub mod parse;
 pub mod report;
@@ -11,9 +12,10 @@ pub mod tools;
 
 use chrono::Local;
 use qqhu_core::{
-    parse_port_spec, parse_target, FscanServiceInfo, HostResult, PortEntry, PortScanParams,
-    PortScanProgress, PortScanReport, PortScanRequest, PortScanSummary, PortScopeKind, RiskLevel,
-    ScanDepth, ScanFinding, ScanScriptOutput, StageRecord, ToolStatus, PORTSCAN_AGREEMENT_VERSION,
+    parse_port_spec, parse_target, CustomScanRequest, CustomToolCommand, FscanServiceInfo,
+    HostResult, PortEntry, PortScanParams, PortScanProgress, PortScanReport, PortScanRequest,
+    PortScanSummary, PortScopeKind, RiskLevel, ScanDepth, ScanFinding, ScanMode, ScanScriptOutput,
+    StageRecord, ToolStatus, PORTSCAN_AGREEMENT_VERSION,
 };
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -135,6 +137,270 @@ fn write_text(path: &Path, text: &str) -> Result<(), PortScanError> {
 ///
 /// 取消通过共享的 `cancel` 标志实现：正在运行的外部工具会被强制结束，
 /// 后续阶段立即停止并返回 [`PortScanError::Cancelled`]。
+/// 合并三类工具的解析结果：端口集合来自发现阶段，Nmap 补全服务指纹与脚本，
+/// fscan 补充插件识别与验证发现；端口风险由内置知识库结合 fscan 结果判定。
+///
+/// `discover_only` 为 true 时说明本次没有任何服务识别输入（标准模式的端口发现或
+/// 进阶模式仅执行 RustScan），会为端口追加「仅按端口号推断」的说明。
+fn merge_outputs(
+    discovered_hosts: &[parse::DiscoveredHost],
+    nmap_hosts: &BTreeMap<String, parse::NmapHost>,
+    fscan_services: &[parse::FscanServiceRecord],
+    fscan_findings: &[parse::FscanFindingRecord],
+    discover_only: bool,
+) -> (Vec<HostResult>, Vec<ScanFinding>) {
+    let mut host_map: BTreeMap<String, HostResult> = BTreeMap::new();
+    for h in discovered_hosts {
+        let ports = h
+            .ports
+            .iter()
+            .map(|p| PortEntry {
+                port: *p,
+                protocol: "tcp".into(),
+                state: "open".into(),
+                service: String::new(),
+                product: String::new(),
+                version: String::new(),
+                extra_info: String::new(),
+                cpe: Vec::new(),
+                scripts: Vec::new(),
+                fscan: None,
+                service_name: String::new(),
+                description: String::new(),
+                risk: RiskLevel::Low,
+                risk_reason: String::new(),
+                advice: String::new(),
+                source: "rustscan".into(),
+                notes: Vec::new(),
+            })
+            .collect();
+        host_map.insert(
+            h.host.clone(),
+            HostResult {
+                address: h.host.clone(),
+                hostname: String::new(),
+                os_guess: String::new(),
+                ports,
+            },
+        );
+    }
+
+    // Nmap 结果合并（仅保留 open / open|filtered 端口）
+    for (addr, nh) in nmap_hosts {
+        let host = host_map.entry(addr.clone()).or_insert_with(|| HostResult {
+            address: addr.clone(),
+            hostname: String::new(),
+            os_guess: String::new(),
+            ports: Vec::new(),
+        });
+        if !nh.hostname.is_empty() {
+            host.hostname = nh.hostname.clone();
+        }
+        if !nh.os_guess.is_empty() {
+            host.os_guess = nh.os_guess.clone();
+        }
+        for np in &nh.ports {
+            if !matches!(np.state.as_str(), "open" | "open|filtered") {
+                continue;
+            }
+            let entry = match host.ports.iter_mut().find(|p| p.port == np.port) {
+                Some(e) => e,
+                None => {
+                    host.ports.push(PortEntry {
+                        port: np.port,
+                        protocol: if np.protocol.is_empty() { "tcp".into() } else { np.protocol.clone() },
+                        state: np.state.clone(),
+                        service: String::new(),
+                        product: String::new(),
+                        version: String::new(),
+                        extra_info: String::new(),
+                        cpe: Vec::new(),
+                        scripts: Vec::new(),
+                        fscan: None,
+                        service_name: String::new(),
+                        description: String::new(),
+                        risk: RiskLevel::Low,
+                        risk_reason: String::new(),
+                        advice: String::new(),
+                        source: "nmap".into(),
+                        notes: Vec::new(),
+                    });
+                    host.ports.last_mut().expect("just pushed")
+                }
+            };
+            if !np.service.is_empty() {
+                entry.service = np.service.clone();
+            }
+            if !np.product.is_empty() {
+                entry.product = np.product.clone();
+            }
+            if !np.version.is_empty() {
+                entry.version = np.version.clone();
+            }
+            if !np.extra_info.is_empty() {
+                entry.extra_info = np.extra_info.clone();
+            }
+            if !np.cpe.is_empty() {
+                entry.cpe = np.cpe.clone();
+            }
+            if !np.scripts.is_empty() {
+                entry.scripts = np
+                    .scripts
+                    .iter()
+                    .map(|(id, output)| ScanScriptOutput {
+                        id: id.clone(),
+                        output: output.clone(),
+                    })
+                    .collect();
+            }
+            entry.state = np.state.clone();
+            if !entry.source.contains("nmap") {
+                entry.source = format!("{} + nmap", entry.source);
+            }
+        }
+    }
+
+    // fscan 服务结果合并
+    for rec in fscan_services {
+        let host = host_map
+            .entry(rec.target.clone())
+            .or_insert_with(|| HostResult {
+                address: rec.target.clone(),
+                hostname: String::new(),
+                os_guess: String::new(),
+                ports: Vec::new(),
+            });
+        let entry = match host.ports.iter_mut().find(|p| p.port == rec.port) {
+            Some(e) => e,
+            None => {
+                host.ports.push(PortEntry {
+                    port: rec.port,
+                    protocol: "tcp".into(),
+                    state: "open".into(),
+                    service: String::new(),
+                    product: String::new(),
+                    version: String::new(),
+                    extra_info: String::new(),
+                    cpe: Vec::new(),
+                    scripts: Vec::new(),
+                    fscan: None,
+                    service_name: String::new(),
+                    description: String::new(),
+                    risk: RiskLevel::Low,
+                    risk_reason: String::new(),
+                    advice: String::new(),
+                    source: "fscan".into(),
+                    notes: Vec::new(),
+                });
+                host.ports.last_mut().expect("just pushed")
+            }
+        };
+        if entry.service.is_empty() && !rec.service.is_empty() {
+            entry.service = rec.service.clone();
+        }
+        entry.fscan = Some(FscanServiceInfo {
+            service: rec.service.clone(),
+            product: rec.product.clone(),
+            os: rec.os.clone(),
+            banner: rec.banner.clone(),
+            plugin: rec.plugin.clone(),
+        });
+        if !entry.source.contains("fscan") {
+            entry.source = format!("{} + fscan", entry.source);
+        }
+    }
+
+    // 知识库补全与风险分级
+    for host in host_map.values_mut() {
+        host.ports.sort_by_key(|p| p.port);
+        for p in host.ports.iter_mut() {
+            let cls = knowledge::classify(p.port, &p.service, p.fscan.as_ref());
+            p.service_name = cls.service_name;
+            p.description = cls.description;
+            p.risk = cls.risk;
+            p.risk_reason = cls.risk_reason;
+            p.advice = cls.advice;
+            if discover_only {
+                p.notes.push(
+                    "本次为端口发现模式，未执行服务识别，上述服务说明按端口号对照内置知识库给出，可能与实际监听进程不一致。"
+                        .into(),
+                );
+            } else if p.service.is_empty() && p.product.is_empty() && p.fscan.is_none() {
+                p.notes.push(
+                    "Nmap 未返回该端口的服务指纹（可能被过滤、超时或非标准服务），风险说明基于端口号推断。"
+                        .into(),
+                );
+            }
+        }
+    }
+
+    // fscan 验证结果 → 结构化发现；并回写对应端口的风险等级
+    let mut findings: Vec<ScanFinding> = Vec::new();
+    for rec in fscan_findings {
+        let finding = ScanFinding {
+            level: rec.level,
+            source: "fscan".into(),
+            kind: rec.kind.clone(),
+            title: rec.title.clone(),
+            target: rec.target.clone(),
+            port: rec.port,
+            detail: rec.detail.clone(),
+            advice: "核对该条验证结果的 fscan 原始输出与插件说明，确认是否为真实漏洞或弱口令，按厂商公告升级修复并收敛暴露面；若确认是误报，请在复核记录中注明依据。".into(),
+        };
+        if let (Some(host), Some(port)) = (host_map.get_mut(&rec.target), rec.port) {
+            if let Some(entry) = host.ports.iter_mut().find(|p| p.port == port) {
+                if rec.level > entry.risk {
+                    entry.risk = rec.level;
+                }
+                let suffix = format!("fscan 在该端口上报了验证结果「{}」（{}）。", rec.title, rec.level.zh());
+                if !entry.risk_reason.contains(&suffix) {
+                    entry.risk_reason = format!("{}；{}", entry.risk_reason, suffix);
+                }
+                entry.notes.push("该端口的风险等级已结合 fscan 验证结果上调，详见「风险发现与验证结果」。".into());
+            }
+        }
+        findings.push(finding);
+    }
+
+    // 规则判定：高风险及以上端口单独列项，保证风险清单不依赖 fscan 是否运行
+    for host in host_map.values() {
+        for p in &host.ports {
+            if p.risk >= RiskLevel::High {
+                let product = if p.product.is_empty() {
+                    String::new()
+                } else if p.version.is_empty() {
+                    format!("；产品：{}", p.product)
+                } else {
+                    format!("；产品：{} {}", p.product, p.version)
+                };
+                findings.push(ScanFinding {
+                    level: p.risk,
+                    source: "rule".into(),
+                    kind: "exposed-service".into(),
+                    title: format!("{} 暴露（{}/{}）", p.service_name, p.port, p.protocol),
+                    target: host.address.clone(),
+                    port: Some(p.port),
+                    detail: format!("服务：{}；风险说明：{}{}", p.service_name, p.risk_reason, product),
+                    advice: p.advice.clone(),
+                });
+            }
+        }
+    }
+    findings.sort_by(|a, b| {
+        b.level
+            .cmp(&a.level)
+            .then_with(|| a.target.cmp(&b.target))
+            .then_with(|| a.port.cmp(&b.port))
+            .then_with(|| a.title.cmp(&b.title))
+    });
+
+    let hosts: Vec<HostResult> = host_map
+        .into_values()
+        .filter(|h| !h.ports.is_empty())
+        .collect();
+    (hosts, findings)
+}
+
 pub async fn scan<F>(
     req: PortScanRequest,
     ctx: &ScanContext,
@@ -755,251 +1021,13 @@ where
         stage: "report".into(),
         message: "正在汇总结果并生成详细报告…".into(),
     });
-    let mut host_map: BTreeMap<String, HostResult> = BTreeMap::new();
-    for h in &discovered_hosts {
-        let ports = h
-            .ports
-            .iter()
-            .map(|p| PortEntry {
-                port: *p,
-                protocol: "tcp".into(),
-                state: "open".into(),
-                service: String::new(),
-                product: String::new(),
-                version: String::new(),
-                extra_info: String::new(),
-                cpe: Vec::new(),
-                scripts: Vec::new(),
-                fscan: None,
-                service_name: String::new(),
-                description: String::new(),
-                risk: RiskLevel::Low,
-                risk_reason: String::new(),
-                advice: String::new(),
-                source: "rustscan".into(),
-                notes: Vec::new(),
-            })
-            .collect();
-        host_map.insert(
-            h.host.clone(),
-            HostResult {
-                address: h.host.clone(),
-                hostname: String::new(),
-                os_guess: String::new(),
-                ports,
-            },
-        );
-    }
-
-    // Nmap 结果合并（仅保留 open / open|filtered 端口）
-    for (addr, nh) in &nmap_hosts {
-        let host = host_map.entry(addr.clone()).or_insert_with(|| HostResult {
-            address: addr.clone(),
-            hostname: String::new(),
-            os_guess: String::new(),
-            ports: Vec::new(),
-        });
-        if !nh.hostname.is_empty() {
-            host.hostname = nh.hostname.clone();
-        }
-        if !nh.os_guess.is_empty() {
-            host.os_guess = nh.os_guess.clone();
-        }
-        for np in &nh.ports {
-            if !matches!(np.state.as_str(), "open" | "open|filtered") {
-                continue;
-            }
-            let entry = match host.ports.iter_mut().find(|p| p.port == np.port) {
-                Some(e) => e,
-                None => {
-                    host.ports.push(PortEntry {
-                        port: np.port,
-                        protocol: if np.protocol.is_empty() { "tcp".into() } else { np.protocol.clone() },
-                        state: np.state.clone(),
-                        service: String::new(),
-                        product: String::new(),
-                        version: String::new(),
-                        extra_info: String::new(),
-                        cpe: Vec::new(),
-                        scripts: Vec::new(),
-                        fscan: None,
-                        service_name: String::new(),
-                        description: String::new(),
-                        risk: RiskLevel::Low,
-                        risk_reason: String::new(),
-                        advice: String::new(),
-                        source: "nmap".into(),
-                        notes: Vec::new(),
-                    });
-                    host.ports.last_mut().expect("just pushed")
-                }
-            };
-            if !np.service.is_empty() {
-                entry.service = np.service.clone();
-            }
-            if !np.product.is_empty() {
-                entry.product = np.product.clone();
-            }
-            if !np.version.is_empty() {
-                entry.version = np.version.clone();
-            }
-            if !np.extra_info.is_empty() {
-                entry.extra_info = np.extra_info.clone();
-            }
-            if !np.cpe.is_empty() {
-                entry.cpe = np.cpe.clone();
-            }
-            if !np.scripts.is_empty() {
-                entry.scripts = np
-                    .scripts
-                    .iter()
-                    .map(|(id, output)| ScanScriptOutput {
-                        id: id.clone(),
-                        output: output.clone(),
-                    })
-                    .collect();
-            }
-            entry.state = np.state.clone();
-            if !entry.source.contains("nmap") {
-                entry.source = format!("{} + nmap", entry.source);
-            }
-        }
-    }
-
-    // fscan 服务结果合并
-    for rec in &fscan_services {
-        let Some(host) = host_map.get_mut(&rec.target) else {
-            warnings.push(format!(
-                "fscan 返回了未在端口发现阶段出现的主机 {} 的服务信息，未能关联到主机列表。",
-                rec.target
-            ));
-            continue;
-        };
-        let entry = match host.ports.iter_mut().find(|p| p.port == rec.port) {
-            Some(e) => e,
-            None => {
-                host.ports.push(PortEntry {
-                    port: rec.port,
-                    protocol: "tcp".into(),
-                    state: "open".into(),
-                    service: String::new(),
-                    product: String::new(),
-                    version: String::new(),
-                    extra_info: String::new(),
-                    cpe: Vec::new(),
-                    scripts: Vec::new(),
-                    fscan: None,
-                    service_name: String::new(),
-                    description: String::new(),
-                    risk: RiskLevel::Low,
-                    risk_reason: String::new(),
-                    advice: String::new(),
-                    source: "fscan".into(),
-                    notes: Vec::new(),
-                });
-                host.ports.last_mut().expect("just pushed")
-            }
-        };
-        if entry.service.is_empty() && !rec.service.is_empty() {
-            entry.service = rec.service.clone();
-        }
-        entry.fscan = Some(FscanServiceInfo {
-            service: rec.service.clone(),
-            product: rec.product.clone(),
-            os: rec.os.clone(),
-            banner: rec.banner.clone(),
-            plugin: rec.plugin.clone(),
-        });
-        if !entry.source.contains("fscan") {
-            entry.source = format!("{} + fscan", entry.source);
-        }
-    }
-
-    // 知识库补全与风险分级
-    for host in host_map.values_mut() {
-        host.ports.sort_by_key(|p| p.port);
-        for p in host.ports.iter_mut() {
-            let cls = knowledge::classify(p.port, &p.service, p.fscan.as_ref());
-            p.service_name = cls.service_name;
-            p.description = cls.description;
-            p.risk = cls.risk;
-            p.risk_reason = cls.risk_reason;
-            p.advice = cls.advice;
-            if req.depth == ScanDepth::Discover {
-                p.notes.push(
-                    "本次为端口发现模式，未执行服务识别，上述服务说明按端口号对照内置知识库给出，可能与实际监听进程不一致。"
-                        .into(),
-                );
-            } else if p.service.is_empty() && p.product.is_empty() && p.fscan.is_none() {
-                p.notes.push(
-                    "Nmap 未返回该端口的服务指纹（可能被过滤、超时或非标准服务），风险说明基于端口号推断。"
-                        .into(),
-                );
-            }
-        }
-    }
-
-    // fscan 验证结果 → 结构化发现；并回写对应端口的风险等级
-    let mut findings: Vec<ScanFinding> = Vec::new();
-    for rec in &fscan_findings {
-        let finding = ScanFinding {
-            level: rec.level,
-            source: "fscan".into(),
-            kind: rec.kind.clone(),
-            title: rec.title.clone(),
-            target: rec.target.clone(),
-            port: rec.port,
-            detail: rec.detail.clone(),
-            advice: "核对该条验证结果的 fscan 原始输出与插件说明，确认是否为真实漏洞或弱口令，按厂商公告升级修复并收敛暴露面；若确认是误报，请在复核记录中注明依据。".into(),
-        };
-        if let (Some(host), Some(port)) = (host_map.get_mut(&rec.target), rec.port) {
-            if let Some(entry) = host.ports.iter_mut().find(|p| p.port == port) {
-                if rec.level > entry.risk {
-                    entry.risk = rec.level;
-                }
-                let suffix = format!("fscan 在该端口上报了验证结果「{}」（{}）。", rec.title, rec.level.zh());
-                if !entry.risk_reason.contains(&suffix) {
-                    entry.risk_reason = format!("{}；{}", entry.risk_reason, suffix);
-                }
-                entry.notes.push("该端口的风险等级已结合 fscan 验证结果上调，详见「风险发现与验证结果」。".into());
-            }
-        }
-        findings.push(finding);
-    }
-
-    // 规则判定：高风险及以上端口单独列项，保证风险清单不依赖 fscan 是否运行
-    for host in host_map.values() {
-        for p in &host.ports {
-            if p.risk >= RiskLevel::High {
-                let product = if p.product.is_empty() {
-                    String::new()
-                } else if p.version.is_empty() {
-                    format!("；产品：{}", p.product)
-                } else {
-                    format!("；产品：{} {}", p.product, p.version)
-                };
-                findings.push(ScanFinding {
-                    level: p.risk,
-                    source: "rule".into(),
-                    kind: "exposed-service".into(),
-                    title: format!("{} 暴露（{}/{}）", p.service_name, p.port, p.protocol),
-                    target: host.address.clone(),
-                    port: Some(p.port),
-                    detail: format!("服务：{}；风险说明：{}{}", p.service_name, p.risk_reason, product),
-                    advice: p.advice.clone(),
-                });
-            }
-        }
-    }
-    findings.sort_by(|a, b| {
-        b.level
-            .cmp(&a.level)
-            .then_with(|| a.target.cmp(&b.target))
-            .then_with(|| a.port.cmp(&b.port))
-            .then_with(|| a.title.cmp(&b.title))
-    });
-
-    let hosts: Vec<HostResult> = host_map.into_values().collect();
+    let (hosts, findings) = merge_outputs(
+        &discovered_hosts,
+        &nmap_hosts,
+        &fscan_services,
+        &fscan_findings,
+        req.depth == ScanDepth::Discover,
+    );
     finish_scan(
         &req,
         ctx,
@@ -1020,6 +1048,363 @@ where
         warnings,
         cmd_log,
     )
+}
+
+
+/// 进阶模式：按用户勾选的 1–3 个工具执行自定义命令并生成报告。
+///
+/// 命令只作为参数传给已解析到的 RustScan / Nmap / fscan 可执行文件，不经过 shell；
+/// 授权协议校验与标准模式一致，实际执行的命令行、输出与退出状态全部落盘到
+/// `reports/portscan/<任务编号>/`。
+pub async fn scan_custom<F>(
+    req: CustomScanRequest,
+    ctx: &ScanContext,
+    cancel: Arc<AtomicBool>,
+    on_progress: F,
+) -> Result<PortScanOutcome, PortScanError>
+where
+    F: Fn(PortScanProgress) + Send + Sync,
+{
+    let started = Local::now();
+    let started_instant = std::time::Instant::now();
+
+    // ---- 授权协议校验（与标准模式一致：任何工具组合都必须已同意当前版本协议）
+    let agreement = tools::agreement_status(&ctx.config_path);
+    if req.agreement_version.trim() != PORTSCAN_AGREEMENT_VERSION {
+        return Err(msg(
+            "授权协议版本与当前版本不一致，请刷新页面后重新阅读并同意《端口扫描用户授权协议》。",
+        ));
+    }
+    if !agreement.accepted {
+        return Err(msg(
+            "尚未同意《端口扫描用户授权协议》，请先在页面阅读并同意协议后再执行扫描。",
+        ));
+    }
+
+    // ---- 命令与工具校验
+    let pairs: Vec<(String, String)> = req
+        .commands
+        .iter()
+        .map(|c| (c.tool.clone(), c.command.clone()))
+        .collect();
+    let selected = custom::normalize_selection(&pairs).map_err(msg)?;
+    let timeout_secs = req.timeout_secs.clamp(10, 7200);
+
+    on_progress(PortScanProgress {
+        stage: "tools".into(),
+        message: "正在检测外部工具…".into(),
+    });
+    let tools = tool_statuses(&ctx.config_path).await;
+    let mut missing: Vec<&str> = Vec::new();
+    for (tool, _) in &selected {
+        if !tool_available(&tools, tool) {
+            missing.push(custom::tool_name(tool));
+        }
+    }
+    if !missing.is_empty() {
+        return Err(msg(format!(
+            "所选工具缺少可执行文件：{}。请在页面「外部工具」中下载安装或配置路径后重试。",
+            missing.join("、")
+        )));
+    }
+
+    let task_id = qqhu_core::new_task_id();
+    let task_dir = ctx.report_base.join(&task_id);
+    let raw_dir = task_dir.join("raw");
+
+    // ---- 预先解析全部命令，避免前一个工具已经执行后才发现后面的命令格式有误
+    struct PlannedTool {
+        key: String,
+        exe: PathBuf,
+        user_command: String,
+        args: Vec<String>,
+        xml_path: Option<PathBuf>,
+        json_path: Option<PathBuf>,
+    }
+    let mut plan: Vec<PlannedTool> = Vec::new();
+    for (tool, command) in &selected {
+        let name = custom::tool_name(tool);
+        let exe = tool_path(&tools, tool)?;
+        let mut args = custom::parse_tool_args(tool, command, &exe)
+            .map_err(|e| msg(format!("{name} 命令解析失败：{e}")))?;
+        let mut xml_path = None;
+        let mut json_path = None;
+        match tool.as_str() {
+            tools::TOOL_RUSTSCAN => custom::ensure_rustscan_output_flags(&mut args),
+            tools::TOOL_NMAP => {
+                let path = raw_dir.join("custom_nmap.xml");
+                custom::ensure_nmap_xml_output(&mut args, &path);
+                xml_path = Some(path);
+            }
+            tools::TOOL_FSCAN => {
+                let path = raw_dir.join("custom_fscan.json");
+                custom::ensure_fscan_json_output(&mut args, &path);
+                json_path = Some(path);
+            }
+            _ => {}
+        }
+        plan.push(PlannedTool {
+            key: tool.clone(),
+            exe,
+            user_command: command.clone(),
+            args,
+            xml_path,
+            json_path,
+        });
+    }
+
+    std::fs::create_dir_all(&raw_dir)?;
+    let mut cmd_log: Vec<String> = Vec::new();
+    let mut warnings: Vec<String> = Vec::new();
+    let mut stages: Vec<StageRecord> = Vec::new();
+    let mut discovered: Vec<parse::DiscoveredHost> = Vec::new();
+    let mut nmap_hosts: BTreeMap<String, parse::NmapHost> = BTreeMap::new();
+    let mut fscan_services: Vec<parse::FscanServiceRecord> = Vec::new();
+    let mut fscan_findings: Vec<parse::FscanFindingRecord> = Vec::new();
+    let mut executed: Vec<CustomToolCommand> = Vec::new();
+
+    for item in &plan {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(PortScanError::Cancelled);
+        }
+        let name = custom::tool_name(&item.key);
+        let title = format!("{name}（自定义命令）");
+        on_progress(PortScanProgress {
+            stage: item.key.clone(),
+            message: format!("正在执行 {name} 自定义命令…"),
+        });
+        executed.push(CustomToolCommand {
+            tool: item.key.clone(),
+            command: item.user_command.clone(),
+        });
+        let timeout = Duration::from_secs(timeout_secs);
+        let out = match tools::run_tool(&item.exe, &item.args, timeout, cancel.clone()).await {
+            Ok(o) => o,
+            Err(e) => {
+                warnings.push(format!("{name} 启动失败：{e}"));
+                stages.push(StageRecord {
+                    key: item.key.clone(),
+                    title,
+                    tool: name.to_string(),
+                    command: format!("$ {}", tools::display_command(&item.exe, &item.args)),
+                    status: "failed".into(),
+                    duration_ms: 0,
+                    summary: format!("启动失败：{e}"),
+                    output_file: String::new(),
+                    output_excerpt: String::new(),
+                });
+                continue;
+            }
+        };
+        log_command(&mut cmd_log, &out, &format!("{name} 自定义命令"));
+        if out.cancelled {
+            return Err(PortScanError::Cancelled);
+        }
+        let stdout_rel = format!("raw/custom_{}.stdout.txt", item.key);
+        let stderr_rel = format!("raw/custom_{}.stderr.log", item.key);
+        write_text(&task_dir.join(&stdout_rel), &out.stdout)?;
+        if !out.stderr.trim().is_empty() {
+            write_text(&task_dir.join(&stderr_rel), &out.stderr)?;
+        }
+
+        let (status, mut summary, mut output_file): (&str, String, String) = if out.timed_out {
+            warnings.push(format!(
+                "{name} 自定义命令在 {} 秒内未完成，已强制结束，结果可能不完整。",
+                timeout_secs
+            ));
+            (
+                "warning",
+                format!("执行超时（{timeout_secs} 秒），已强制结束，结果可能不完整"),
+                stdout_rel.clone(),
+            )
+        } else if out.success {
+            ("ok", String::new(), stdout_rel.clone())
+        } else {
+            let err_text = snippet(
+                if out.stderr.trim().is_empty() {
+                    &out.stdout
+                } else {
+                    &out.stderr
+                },
+                300,
+            );
+            warnings.push(format!(
+                "{name} 自定义命令执行失败（退出码 {:?}）：{}",
+                out.exit_code, err_text
+            ));
+            (
+                "failed",
+                format!("执行失败（退出码 {:?}）：{}", out.exit_code, err_text),
+                stdout_rel.clone(),
+            )
+        };
+
+        // ---- 尽量从输出解析结构化结果，解析失败只影响主机端口表，不影响原始输出留痕
+        match item.key.as_str() {
+            tools::TOOL_RUSTSCAN => {
+                let parsed = parse::parse_rustscan(&out.stdout);
+                let host_count = parsed.len();
+                let port_count: usize = parsed.iter().map(|h| h.ports.len()).sum();
+                if parsed.is_empty() {
+                    if status == "ok" {
+                        summary = "命令执行成功，但未从输出中解析到开放端口（RustScan 需包含目标参数，应用已自动补充 -g --no-banner）".into();
+                        warnings.push("RustScan 输出中没有可解析的 `主机 -> [端口]` 记录，主机与端口表未包含其端口；请查看 raw/ 下的原始输出。".into());
+                    } else if summary.is_empty() {
+                        summary = "执行未成功，未解析到开放端口".into();
+                    }
+                } else {
+                    let base = format!("解析到 {host_count} 台主机、{port_count} 个开放端口");
+                    summary = if status == "ok" {
+                        base
+                    } else {
+                        format!("{base}（{summary}）")
+                    };
+                }
+                discovered.extend(parsed);
+            }
+            tools::TOOL_NMAP => {
+                let xml_path = item.xml_path.as_ref().expect("nmap xml path");
+                let mut parsed = Vec::new();
+                if xml_path.is_file() {
+                    let xml = std::fs::read_to_string(xml_path).unwrap_or_default();
+                    parsed = parse::parse_nmap_xml(&xml);
+                }
+                let port_count: usize = parsed
+                    .iter()
+                    .flat_map(|h| h.ports.iter())
+                    .filter(|p| matches!(p.state.as_str(), "open" | "open|filtered"))
+                    .count();
+                if parsed.is_empty() {
+                    if status == "ok" {
+                        summary = "命令执行成功，但未生成可解析的 Nmap XML 输出".into();
+                        warnings.push("Nmap 未产出可解析的 XML（应用已自动追加 -oX 输出参数），主机与端口表未包含其服务识别结果；请查看 raw/ 下的原始输出。".into());
+                    } else if summary.is_empty() {
+                        summary = "执行未成功，未解析到 XML 输出".into();
+                    }
+                } else {
+                    let base = format!(
+                        "XML 解析到 {} 台主机、{port_count} 个开放端口",
+                        parsed.len()
+                    );
+                    summary = if status == "ok" {
+                        base
+                    } else {
+                        format!("{base}（{summary}）")
+                    };
+                    for h in parsed {
+                        nmap_hosts.insert(h.address.clone(), h);
+                    }
+                    output_file = "raw/custom_nmap.xml".into();
+                }
+            }
+            tools::TOOL_FSCAN => {
+                let json_path = item.json_path.as_ref().expect("fscan json path");
+                let mut parsed = parse::FscanParsed::default();
+                if json_path.is_file() {
+                    let text = std::fs::read_to_string(json_path).unwrap_or_default();
+                    parsed = parse::parse_fscan_json(&text);
+                }
+                let svc = parsed.services.len();
+                let find = parsed.findings.len();
+                if parsed.services.is_empty() && parsed.findings.is_empty() {
+                    if status == "ok" {
+                        summary = "命令执行成功，但未解析到 fscan JSON 输出中的服务识别或验证结果".into();
+                        warnings.push("fscan 未产出可解析的 JSON（应用已自动追加 -f json -o 输出参数），报告未包含其服务识别与验证结果；请查看 raw/ 下的原始输出。".into());
+                    } else if summary.is_empty() {
+                        summary = "执行未成功，未解析到 fscan JSON 输出".into();
+                    }
+                } else {
+                    let base = format!("解析到服务识别 {svc} 条、验证发现 {find} 条");
+                    summary = if status == "ok" {
+                        base
+                    } else {
+                        format!("{base}（{summary}）")
+                    };
+                    fscan_services.extend(parsed.services);
+                    fscan_findings.extend(parsed.findings);
+                    output_file = "raw/custom_fscan.json".into();
+                }
+            }
+            _ => {}
+        }
+
+        let excerpt_src = if !out.stdout.trim().is_empty() {
+            &out.stdout
+        } else {
+            &out.stderr
+        };
+        stages.push(StageRecord {
+            key: item.key.clone(),
+            title,
+            tool: name.to_string(),
+            command: format!("$ {}", out.command_line),
+            status: status.into(),
+            duration_ms: out.duration_ms,
+            summary,
+            output_file: output_file.clone(),
+            output_excerpt: snippet(excerpt_src, 2000),
+        });
+    }
+
+    on_progress(PortScanProgress {
+        stage: "report".into(),
+        message: "正在汇总结果并生成详细报告…".into(),
+    });
+    let discover_only = !plan
+        .iter()
+        .any(|i| i.key == tools::TOOL_NMAP || i.key == tools::TOOL_FSCAN);
+    let (hosts, findings) = merge_outputs(
+        &discovered,
+        &nmap_hosts,
+        &fscan_services,
+        &fscan_findings,
+        discover_only,
+    );
+    let tool_names: Vec<&str> = plan.iter().map(|i| custom::tool_name(&i.key)).collect();
+    let target_display = format!("自定义命令（{}）", tool_names.join(" + "));
+    let synthetic = PortScanRequest {
+        target: "自定义命令".into(),
+        depth: ScanDepth::Discover,
+        port_scope: PortScopeKind::Custom,
+        custom_ports: String::new(),
+        batch_size: 0,
+        timeout_ms: timeout_secs * 1000,
+        fscan_poc: false,
+        authorized: true,
+        agreement_version: req.agreement_version.clone(),
+        mode: ScanMode::Custom,
+        custom_commands: executed,
+    };
+    finish_scan(
+        &synthetic,
+        ctx,
+        started,
+        started_instant,
+        task_id,
+        task_dir,
+        target_display,
+        "自定义命令（不限定端口范围）".into(),
+        String::new(),
+        0,
+        0,
+        false,
+        tools,
+        stages,
+        hosts,
+        findings,
+        warnings,
+        cmd_log,
+    )
+}
+
+fn stage_status_label(status: &str) -> &str {
+    match status {
+        "ok" => "成功",
+        "skipped" => "已跳过",
+        "warning" => "有告警",
+        "failed" => "失败",
+        other => other,
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1072,6 +1457,85 @@ fn finish_scan(
         counts[idx] += 1;
     }
 
+    let (headline, bullets): (String, Vec<String>) = if req.mode == ScanMode::Custom {
+        let ok = stages.iter().filter(|x| x.status == "ok").count();
+        let warned = stages.iter().filter(|x| x.status == "warning").count();
+        let failed = stages.iter().filter(|x| x.status == "failed").count();
+        let headline = if !stages.is_empty() && failed == stages.len() {
+            format!("自定义命令全部执行失败（{failed} 个工具），请查看执行记录与原始输出")
+        } else if open_port_count > 0 {
+            if high_risk_count > 0 {
+                format!(
+                    "自定义命令执行完成，发现 {} 台主机、{} 个开放端口，其中 {} 个高风险及以上端口",
+                    hosts.len(),
+                    open_port_count,
+                    high_risk_count
+                )
+            } else {
+                format!(
+                    "自定义命令执行完成，发现 {} 台主机、{} 个开放端口",
+                    hosts.len(),
+                    open_port_count
+                )
+            }
+        } else {
+            format!(
+                "自定义命令执行完成（{ok} 成功 / {warned} 告警 / {failed} 失败），未从输出中解析到开放端口"
+            )
+        };
+        let mut bullets: Vec<String> = Vec::new();
+        bullets.push(format!(
+            "进阶模式共执行 {} 个工具的自定义命令，耗时 {:.1} 秒。",
+            stages.len(),
+            duration_ms as f64 / 1000.0
+        ));
+        for st in &stages {
+            bullets.push(format!(
+                "{}：{}，耗时 {:.1} 秒{}。",
+                st.title,
+                stage_status_label(&st.status),
+                st.duration_ms as f64 / 1000.0,
+                if st.summary.is_empty() {
+                    String::new()
+                } else {
+                    format!("（{}）", st.summary)
+                }
+            ));
+        }
+        if open_port_count == 0 {
+            bullets.push(
+                "输出中未解析到开放端口：可能是命令未包含目标或端口参数、输出格式无法解析，或目标确实未开放端口，请结合各阶段原始输出复核。"
+                    .into(),
+            );
+        } else {
+            bullets.push(format!(
+                "共解析到 {} 台有开放端口的主机、{} 个开放端口，识别出 {} 个带服务指纹的端口。",
+                hosts.len(),
+                open_port_count,
+                service_count
+            ));
+            bullets.push(format!(
+                "开放端口风险分布：严重 {}、高 {}、中 {}、低 {}、信息 {}，高风险及以上共 {} 个。",
+                counts[4], counts[3], counts[2], counts[1], counts[0], high_risk_count
+            ));
+            let fscan_count = findings.iter().filter(|f| f.source == "fscan").count();
+            if findings.is_empty() {
+                bullets.push("本次未生成结构化风险发现条目，仍建议结合端口清单与业务用途逐项核对。".into());
+            } else {
+                bullets.push(format!(
+                    "共生成 {} 条风险发现，其中 fscan 验证 {} 条、规则判定 {} 条。",
+                    findings.len(),
+                    fscan_count,
+                    findings.len() - fscan_count
+                ));
+            }
+        }
+        bullets.push(
+            "进阶模式的端口与风险信息仅基于可解析的命令输出合并，未能解析的部分仍完整保留在 raw/ 目录，处置前请结合原始输出人工复核。"
+                .into(),
+        );
+        (headline, bullets)
+    } else {
     let headline = if open_port_count == 0 {
         "未发现开放端口".to_string()
     } else {
@@ -1160,6 +1624,9 @@ fn finish_scan(
         }
     }
 
+        (headline, bullets)
+    };
+
     let summary = PortScanSummary {
         headline,
         host_count: hosts.len(),
@@ -1189,6 +1656,13 @@ fn finish_scan(
             authorized: req.authorized,
             agreement_version: agreement.accepted_version.clone(),
             agreement_accepted_at: agreement.accepted_at.clone(),
+            mode: req.mode,
+            custom_commands: req.custom_commands.clone(),
+            custom_timeout_secs: if req.mode == ScanMode::Custom {
+                req.timeout_ms / 1000
+            } else {
+                0
+            },
         },
         tools,
         stages,
@@ -1279,6 +1753,208 @@ mod tests {
         assert!(!ctx.report_base.exists(), "被拒绝时不得创建任务目录");
     }
 
+    /// 进阶模式门禁：协议未同意、版本不一致、空选择、非法命令与缺工具都必须在执行前被拒绝。
+    #[tokio::test]
+    async fn custom_scan_rejects_before_running_any_tool() {
+        let base = std::env::temp_dir().join(format!("qqhu-portscan-custom-guard-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let ctx = ScanContext {
+            report_base: base.join("reports"),
+            config_path: base.join("config").join("portscan.json"),
+            hostname: "unit".into(),
+            os_summary: "unit".into(),
+        };
+        let cancel = Arc::new(AtomicBool::new(false));
+        let mk = |cmds: Vec<(&str, &str)>, ver: &str| CustomScanRequest {
+            commands: cmds
+                .into_iter()
+                .map(|(tool, command)| CustomToolCommand {
+                    tool: tool.into(),
+                    command: command.into(),
+                })
+                .collect(),
+            timeout_secs: 60,
+            agreement_version: ver.into(),
+        };
+
+        // 1) 未同意协议
+        let err = scan_custom(
+            mk(vec![("rustscan", "-a 127.0.0.1 -p 1")], PORTSCAN_AGREEMENT_VERSION),
+            &ctx,
+            cancel.clone(),
+            |_| {},
+        )
+        .await
+        .unwrap_err()
+        .to_string();
+        assert!(err.contains("尚未同意《端口扫描用户授权协议》"), "{err}");
+        assert!(!ctx.report_base.exists());
+
+        accept_agreement(&ctx.config_path, PORTSCAN_AGREEMENT_VERSION, "unit-host", "unit-user").unwrap();
+
+        // 2) 协议版本不一致
+        let err = scan_custom(
+            mk(vec![("rustscan", "-a 127.0.0.1 -p 1")], "0.9"),
+            &ctx,
+            cancel.clone(),
+            |_| {},
+        )
+        .await
+        .unwrap_err()
+        .to_string();
+        assert!(err.contains("授权协议版本与当前版本不一致"), "{err}");
+
+        // 3) 未勾选任何工具
+        let err = scan_custom(mk(vec![], PORTSCAN_AGREEMENT_VERSION), &ctx, cancel.clone(), |_| {})
+            .await
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("至少勾选一个工具"), "{err}");
+
+        // 4) 只填工具名 / 引号未闭合
+        let err = scan_custom(
+            mk(vec![("nmap", "nmap")], PORTSCAN_AGREEMENT_VERSION),
+            &ctx,
+            cancel.clone(),
+            |_| {},
+        )
+        .await
+        .unwrap_err()
+        .to_string();
+        assert!(err.contains("Nmap 命令解析失败") && err.contains("填写命令参数"), "{err}");
+
+        let err = scan_custom(
+            mk(vec![("nmap", "nmap -sV \"127.0.0.1")], PORTSCAN_AGREEMENT_VERSION),
+            &ctx,
+            cancel.clone(),
+            |_| {},
+        )
+        .await
+        .unwrap_err()
+        .to_string();
+        assert!(err.contains("引号未闭合"), "{err}");
+
+        // 5) 所选工具缺少可执行文件（配置一个不存在的路径）
+        let mut cfg = tools::load_config(&ctx.config_path);
+        cfg.nmap = "C:////not-exist////nmap.exe".into();
+        tools::save_config(&ctx.config_path, &cfg).unwrap();
+        let err = scan_custom(
+            mk(vec![("nmap", "-Pn -sV 127.0.0.1")], PORTSCAN_AGREEMENT_VERSION),
+            &ctx,
+            cancel,
+            |_| {},
+        )
+        .await
+        .unwrap_err()
+        .to_string();
+        assert!(err.contains("所选工具缺少可执行文件：Nmap"), "{err}");
+        assert!(!ctx.report_base.exists(), "任何校验失败都不得创建任务目录");
+    }
+
+    /// 进阶模式真实工具验证：三个工具一起勾选并分别填写自定义命令。
+    #[tokio::test]
+    #[ignore]
+    async fn real_tools_custom_scan() {
+        let base = std::env::temp_dir().join(format!("qqhu-portscan-custom-e2e-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let ctx = ScanContext {
+            report_base: base.join("reports"),
+            config_path: base.join("config").join("portscan.json"),
+            hostname: "e2e".into(),
+            os_summary: "e2e".into(),
+        };
+        accept_agreement(&ctx.config_path, PORTSCAN_AGREEMENT_VERSION, "e2e-host", "e2e-user").unwrap();
+        let req = CustomScanRequest {
+            commands: vec![
+                CustomToolCommand {
+                    tool: "rustscan".into(),
+                    command: "rustscan -a 127.0.0.1 -p 135,445 -g --no-banner --scripts none -b 600 -t 800".into(),
+                },
+                CustomToolCommand {
+                    tool: "nmap".into(),
+                    command: "-Pn -sV -p 135,445 127.0.0.1".into(),
+                },
+                CustomToolCommand {
+                    tool: "fscan".into(),
+                    command: "fscan -h 127.0.0.1 -p 135,445 -nobr -nopoc -np -nocolor -nopg".into(),
+                },
+            ],
+            timeout_secs: 240,
+            agreement_version: PORTSCAN_AGREEMENT_VERSION.into(),
+        };
+        let cancel = Arc::new(AtomicBool::new(false));
+        let outcome = scan_custom(req, &ctx, cancel, |p| eprintln!("[{}] {}", p.stage, p.message))
+            .await
+            .expect("三工具自定义命令扫描应成功生成报告");
+        let report = &outcome.report;
+        assert_eq!(report.params.mode, ScanMode::Custom);
+        assert_eq!(report.params.custom_commands.len(), 3);
+        assert_eq!(report.stages.len(), 3);
+        for st in &report.stages {
+            assert_eq!(st.status, "ok", "阶段 {} 应成功：{}", st.key, st.summary);
+        }
+        let rustscan_stage = report.stages.iter().find(|s| s.key == "rustscan").unwrap();
+        assert!(rustscan_stage.command.contains("-g") && rustscan_stage.command.contains("--no-banner"));
+        let nmap_stage = report.stages.iter().find(|s| s.key == "nmap").unwrap();
+        assert!(nmap_stage.command.contains("-oX"), "Nmap 应自动追加 XML 输出参数：{}", nmap_stage.command);
+        let fscan_stage = report.stages.iter().find(|s| s.key == "fscan").unwrap();
+        assert!(fscan_stage.command.contains("-f json") && fscan_stage.command.contains("-o"));
+        assert!(report.summary.open_port_count >= 1, "回环 135/445 应解析到开放端口");
+
+        let md = std::fs::read_to_string(&outcome.report_path).unwrap();
+        for needle in [
+            "# 端口扫描报告",
+            "进阶模式（自定义命令）",
+            "## 二、自定义命令与执行记录",
+            "### 2.1 用户填写的命令",
+            "实际执行命令",
+            "已同意《端口扫描用户授权协议》",
+            "| 执行工具 | RustScan、Nmap、fscan（按固定顺序执行） |",
+            "135/tcp",
+            "445/tcp",
+        ] {
+            assert!(md.contains(needle), "自定义报告缺少内容：{needle}\n{}", md.chars().take(600).collect::<String>());
+        }
+        assert!(outcome.report_dir.contains("reports"));
+        let raw = std::path::Path::new(&outcome.report_dir).join("raw");
+        for f in ["custom_rustscan.stdout.txt", "custom_nmap.xml", "custom_fscan.json", "commands.txt"] {
+            assert!(raw.join(f).is_file(), "缺少原始输出文件：{f}");
+        }
+        eprintln!("自定义报告路径：{}", outcome.report_path);
+    }
+
+    /// 进阶模式单工具验证：只勾选 RustScan 且命中所选端口未开放，仍应生成报告。
+    #[tokio::test]
+    #[ignore]
+    async fn real_tools_custom_single_tool() {
+        let base = std::env::temp_dir().join(format!("qqhu-portscan-custom-single-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let ctx = ScanContext {
+            report_base: base.join("reports"),
+            config_path: base.join("config").join("portscan.json"),
+            hostname: "e2e".into(),
+            os_summary: "e2e".into(),
+        };
+        accept_agreement(&ctx.config_path, PORTSCAN_AGREEMENT_VERSION, "e2e-host", "e2e-user").unwrap();
+        let req = CustomScanRequest {
+            commands: vec![CustomToolCommand {
+                tool: "rustscan".into(),
+                command: "-a 127.0.0.1 -p 1 -b 600 -t 800".into(),
+            }],
+            timeout_secs: 60,
+            agreement_version: PORTSCAN_AGREEMENT_VERSION.into(),
+        };
+        let cancel = Arc::new(AtomicBool::new(false));
+        let outcome = scan_custom(req, &ctx, cancel, |_| {}).await.expect("单工具自定义扫描应生成报告");
+        assert_eq!(outcome.report.params.mode, ScanMode::Custom);
+        assert_eq!(outcome.report.stages.len(), 1);
+        assert_eq!(outcome.report.stages[0].key, "rustscan");
+        let md = std::fs::read_to_string(&outcome.report_path).unwrap();
+        assert!(md.contains("## 二、自定义命令与执行记录"));
+        assert!(md.contains("未解析到开放端口") || md.contains("未从输出中解析到开放端口"));
+        assert!(md.contains("| 执行工具 | RustScan（按固定顺序执行） |"));
+    }
+
     /// 真实工具回环验证：需要本机已安装 RustScan / Nmap / fscan，默认忽略，
     /// 手动执行：`cargo test -p qqhu-portscan -- --ignored --nocapture`
     #[tokio::test]
@@ -1303,6 +1979,8 @@ mod tests {
             fscan_poc: false,
             authorized: true,
             agreement_version: PORTSCAN_AGREEMENT_VERSION.into(),
+            mode: ScanMode::Standard,
+            custom_commands: vec![],
         };
         let cancel = Arc::new(AtomicBool::new(false));
         let outcome = scan(req, &ctx, cancel, |p| eprintln!("[{}] {}", p.stage, p.message))
@@ -1354,6 +2032,8 @@ mod tests {
             fscan_poc: false,
             authorized: false,
             agreement_version: PORTSCAN_AGREEMENT_VERSION.into(),
+            mode: ScanMode::Standard,
+            custom_commands: vec![],
         };
         let cancel = Arc::new(AtomicBool::new(false));
         let outcome = scan(req, &ctx, cancel, |_| {}).await.expect("无端口扫描也应生成报告");

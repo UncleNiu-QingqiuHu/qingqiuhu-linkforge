@@ -9,6 +9,7 @@ import {
   portScanRevokeAgreement,
   portScanSetToolPath,
   portScanTools,
+  startCustomPortScan,
   startPortScan,
 } from "../lib/api";
 import { PORTSCAN_AGREEMENT_VERSION } from "../lib/portscanAgreement";
@@ -21,6 +22,7 @@ import type {
   PortScopeKind,
   RiskLevel,
   ScanDepth,
+  ScanMode,
   ToolStatus,
 } from "../lib/types";
 import { t, tf } from "../lib/i18n";
@@ -91,6 +93,19 @@ const STAGE_ID_LABEL: Record<string, string> = {
 
 const TOOL_KEYS = ["rustscan", "nmap", "fscan"] as const;
 
+const CUSTOM_EXAMPLES: Record<string, string> = {
+  rustscan: "rustscan -a 192.168.1.10 --top -g --no-banner --scripts none -b 1200 -t 2000",
+  nmap: "nmap -Pn -sV -p 80,443,445 192.168.1.10",
+  fscan: "fscan -h 192.168.1.10 -p 80,443,445 -nobr -nopoc -np -nocolor -nopg",
+};
+
+function customToolLabel(key: string, name?: string) {
+  if (name) return name;
+  if (key === "rustscan") return "RustScan";
+  if (key === "nmap") return "Nmap";
+  return key;
+}
+
 function requiredTools(depth: ScanDepth): string[] {
   if (depth === "discover") return ["rustscan"];
   if (depth === "service") return ["rustscan", "nmap"];
@@ -117,6 +132,19 @@ export default function PortScan() {
   const [batchSize, setBatchSize] = useState(1200);
   const [timeoutMs, setTimeoutMs] = useState(2000);
   const [fscanPoc, setFscanPoc] = useState(true);
+
+  const [mode, setMode] = useState<ScanMode>("standard");
+  const [customPicked, setCustomPicked] = useState<Record<string, boolean>>({
+    rustscan: true,
+    nmap: false,
+    fscan: false,
+  });
+  const [customCmds, setCustomCmds] = useState<Record<string, string>>({
+    rustscan: "",
+    nmap: "",
+    fscan: "",
+  });
+  const [customTimeout, setCustomTimeout] = useState(900);
 
   const [agreement, setAgreement] = useState<PortScanAgreementStatus | null>(null);
   const [agreementModal, setAgreementModal] = useState<"blocking" | "review" | null>(null);
@@ -233,6 +261,20 @@ export default function PortScan() {
   const depthMissing = (d: ScanDepth) => requiredTools(d).filter((k) => !toolAvailable(k));
   const missing = tools === null ? [] : depthMissing(depth);
   const toolName = (key: string) => tools?.find((x) => x.key === key)?.name ?? key;
+  const toolsReady = tools !== null;
+  const customPickedKeys = TOOL_KEYS.filter((k) => customPicked[k]);
+  const customMissing = toolsReady
+    ? customPickedKeys.filter((k) => !toolAvailable(k))
+    : [];
+  const customHasBlank = customPickedKeys.some((k) => !(customCmds[k] ?? "").trim());
+  const standardCanStart = toolsReady && missing.length === 0 && !running;
+  const customCanStart =
+    toolsReady &&
+    customPickedKeys.length > 0 &&
+    customMissing.length === 0 &&
+    !customHasBlank &&
+    !running;
+  const canStart = mode === "standard" ? standardCanStart : customCanStart;
 
   async function start() {
     setError("");
@@ -240,6 +282,44 @@ export default function PortScan() {
     setProgress(null);
     if (!agreementAccepted) {
       setAgreementModal("blocking");
+      return;
+    }
+    if (mode === "custom") {
+      if (customPickedKeys.length === 0) {
+        setError(t("请至少勾选一个工具并填写命令。"));
+        return;
+      }
+      if (customMissing.length > 0) {
+        setError(
+          tf(
+            "所选工具缺少可执行文件：{0}，请先下载安装或配置路径。",
+            customMissing.map(toolName).join("、"),
+          ),
+        );
+        return;
+      }
+      const blank = customPickedKeys.find((k) => !(customCmds[k] ?? "").trim());
+      if (blank) {
+        setError(tf("已勾选 {0}，请填写对应的命令或取消勾选。", toolName(blank)));
+        return;
+      }
+      setRunning(true);
+      try {
+        const r = await startCustomPortScan({
+          commands: customPickedKeys.map((k) => ({
+            tool: k,
+            command: (customCmds[k] ?? "").trim(),
+          })),
+          timeoutSecs: customTimeout,
+          agreementVersion: PORTSCAN_AGREEMENT_VERSION,
+        });
+        setOutcome(r);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : String(e));
+      } finally {
+        setRunning(false);
+        setProgress(null);
+      }
       return;
     }
     if (!target.trim()) {
@@ -305,8 +385,6 @@ export default function PortScan() {
     }
   }
 
-  const toolsReady = tools !== null;
-  const canStart = toolsReady && missing.length === 0 && !running;
   const requestStart = () => {
     if (!agreementAccepted) {
       setAgreementModal("blocking");
@@ -325,19 +403,59 @@ export default function PortScan() {
           </span>
         </div>
 
-        <div className="form-row">
-          <div className="field" style={{ flex: "1 1 320px" }}>
-            <label htmlFor="ps-target">{t("扫描目标")}</label>
-            <input
-              id="ps-target"
-              className="input mono"
-              value={target}
-              onChange={(e) => setTarget(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && canStart && requestStart()}
-              placeholder={t("192.168.1.10、192.168.1.0/24、192.168.1.10-20 或域名")}
+        <div className="ps-mode-bar">
+          <div className="segmented" role="tablist" aria-label={t("扫描模式")}>
+            <button
+              type="button"
+              className={mode === "standard" ? "on" : ""}
+              onClick={() => {
+                setMode("standard");
+                setError("");
+              }}
               disabled={running}
-            />
+            >
+              {t("标准扫描")}
+            </button>
+            <button
+              type="button"
+              className={mode === "custom" ? "on" : ""}
+              onClick={() => {
+                setMode("custom");
+                setError("");
+              }}
+              disabled={running}
+            >
+              {t("进阶：自定义命令")}
+            </button>
           </div>
+          <span className="ps-dim-note">
+            {mode === "standard"
+              ? t("按目标、端口范围与扫描深度由应用组装外部工具命令，并融合生成详细报告")
+              : t("自由勾选 1–3 个工具并填写各自的命令，应用按 RustScan → Nmap → fscan 顺序执行并汇总报告")}
+          </span>
+        </div>
+
+        <div className="form-row">
+          {mode === "standard" ? (
+            <div className="field" style={{ flex: "1 1 320px" }}>
+              <label htmlFor="ps-target">{t("扫描目标")}</label>
+              <input
+                id="ps-target"
+                className="input mono"
+                value={target}
+                onChange={(e) => setTarget(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && canStart && requestStart()}
+                placeholder={t("192.168.1.10、192.168.1.0/24、192.168.1.10-20 或域名")}
+                disabled={running}
+              />
+            </div>
+          ) : (
+            <div className="field" style={{ flex: "1 1 320px" }}>
+              <span className="ps-dim-note">
+                {t("自定义命令模式不单独填写目标与端口，请在下方每个工具的命令中包含目标与端口参数。")}
+              </span>
+            </div>
+          )}
           {running ? (
             <button className="btn" onClick={() => void stop()} type="button">
               {t("取消扫描")}
@@ -355,7 +473,8 @@ export default function PortScan() {
           )}
         </div>
 
-        <div className="ps-dimensions">
+        {mode === "standard" ? (
+          <div className="ps-dimensions">
           <div className="ps-dim">
             <span className="ps-dim-label">{t("端口范围")}</span>
             <div className="segmented">
@@ -457,6 +576,103 @@ export default function PortScan() {
             </div>
           )}
 
+          </div>
+        ) : (
+          <div className="ps-dimensions ps-custom">
+            <div className="ps-note">
+              {t("勾选要执行的工具（可多选），并为每个工具填写命令；命令首词为工具名时会自动剥离，其余参数直接传给该工具，不经过 shell，管道、重定向与 && 不会被解释。")}
+            </div>
+            {TOOL_KEYS.map((key) => {
+              const st = tools?.find((x) => x.key === key);
+              const available = !!st?.available;
+              const picked = !!customPicked[key];
+              const label = customToolLabel(key, st?.name);
+              return (
+                <div className={`ps-custom-tool${picked ? " picked" : ""}`} key={key}>
+                  <div className="ps-custom-tool-head">
+                    <label className="check ps-custom-pick">
+                      <input
+                        type="checkbox"
+                        checked={picked}
+                        disabled={running || !available}
+                        onChange={(e) =>
+                          setCustomPicked((d) => ({ ...d, [key]: e.target.checked }))
+                        }
+                      />
+                      <span>
+                        <b>{label}</b>
+                        <span
+                          className={`tag ${available ? "ok" : "bad"}`}
+                          style={{ marginLeft: 8 }}
+                        >
+                          {available ? t("可用") : t("未找到")}
+                        </span>
+                        {st?.requiredFor && (
+                          <span className="ps-custom-role">{t(st.requiredFor)}</span>
+                        )}
+                      </span>
+                    </label>
+                    {picked && (
+                      <button
+                        className="btn ps-example-btn"
+                        type="button"
+                        onClick={() =>
+                          setCustomCmds((d) => ({ ...d, [key]: CUSTOM_EXAMPLES[key] ?? "" }))
+                        }
+                        disabled={running}
+                      >
+                        {t("填入示例")}
+                      </button>
+                    )}
+                  </div>
+                  {picked && (
+                    <textarea
+                      className="input mono ps-custom-cmd"
+                      rows={2}
+                      spellCheck={false}
+                      value={customCmds[key] ?? ""}
+                      onChange={(e) =>
+                        setCustomCmds((d) => ({
+                          ...d,
+                          [key]: e.target.value.replace(/[\r\n]+/g, " "),
+                        }))
+                      }
+                      placeholder={CUSTOM_EXAMPLES[key] ?? ""}
+                      disabled={running}
+                      aria-label={tf("{0} 自定义命令", label)}
+                    />
+                  )}
+                  {!available && (
+                    <div className="ps-dim-note">
+                      {t("未找到可执行文件时无法勾选，请先在下方「外部工具」中下载安装或配置路径。")}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+            <div className="ps-dim">
+              <span className="ps-dim-label">{t("单工具超时")}</span>
+              <label className="ps-inline" htmlFor="ps-custom-timeout">
+                <input
+                  id="ps-custom-timeout"
+                  className="input mono"
+                  style={{ width: 96 }}
+                  value={customTimeout}
+                  onChange={(e) => setCustomTimeout(Number(e.target.value) || 900)}
+                  disabled={running}
+                />
+                {t("秒")}
+              </label>
+              <span className="ps-dim-note">
+                {t("每种工具单次执行的最长时间（10–7200 秒），超时会被强制结束并在报告中告警，可随时点击取消扫描")}
+              </span>
+            </div>
+            <div className="ps-note">
+              {t("为保证报告可结构化解析，应用会自动补充输出参数：RustScan 缺少时补 -g --no-banner，Nmap 追加 -oX 输出 XML，fscan 追加 -f json -o 输出 JSON，实际执行命令会完整写入报告与 raw/commands.txt；命令中的同名输出参数以追加的为准。")}
+            </div>
+          </div>
+        )}
+
           {!agreement ? (
             <div className="ps-agreement-bar locked">
               <span className="ps-agreement-meta">{t("正在读取授权协议状态…")}</span>
@@ -523,7 +739,6 @@ export default function PortScan() {
           <div className="ps-note">
             {t("仅对已获授权的目标执行扫描；深度验证会运行 fscan 服务插件与 POC 探测，可能留下访问日志或对脆弱服务产生副作用，请选择合适的时间窗口。")}
           </div>
-        </div>
 
         {running && (
           <div className="scan-progress">
@@ -613,11 +828,20 @@ export default function PortScan() {
           </div>
         )}
 
-        {toolsReady && missing.length > 0 && (
+        {mode === "standard" && toolsReady && missing.length > 0 && (
           <div className="alert warn" style={{ marginTop: 12 }}>
             {tf(
               "当前扫描深度缺少工具：{0}。请配置路径或切换扫描深度。",
               missing.map(toolName).join("、"),
+            )}
+          </div>
+        )}
+
+        {mode === "custom" && toolsReady && customMissing.length > 0 && (
+          <div className="alert warn" style={{ marginTop: 12 }}>
+            {tf(
+              "所选工具缺少可执行文件：{0}，请先下载安装或配置路径。",
+              customMissing.map(toolName).join("、"),
             )}
           </div>
         )}
@@ -682,6 +906,7 @@ function ReportView({
 }) {
   const { report } = outcome;
   const s = report.summary;
+  const isCustom = report.params.mode === "custom";
   const stageLabel = (status: string) => STAGE_LABEL[status] ?? status;
   const stageTone = (status: string) => STAGE_TONE[status] ?? "muted";
 
@@ -733,7 +958,9 @@ function ReportView({
         </div>
         {report.findings.length === 0 ? (
           <div className="empty">
-            {t("未产生结构化风险发现条目；请结合端口清单与业务用途核对，风险等级不代表绝对安全。")}
+            {isCustom
+              ? t("未产生结构化风险发现条目；请结合端口清单与原始输出核对，风险等级不代表绝对安全。")
+              : t("未产生结构化风险发现条目；请结合端口清单与业务用途核对，风险等级不代表绝对安全。")}
           </div>
         ) : (
           <div>
@@ -773,7 +1000,9 @@ function ReportView({
         </div>
         {report.hosts.length === 0 ? (
           <div className="empty">
-            {t("未发现开放端口。可能是端口未监听、目标不可达或被防火墙拦截，建议核对目标与端口范围后复测。")}
+            {isCustom
+              ? t("自定义命令的输出中未解析到开放端口。可能是命令未包含目标或端口、输出格式无法解析、执行失败或目标未开放所测端口，请结合原始输出复核。")
+              : t("未发现开放端口。可能是端口未监听、目标不可达或被防火墙拦截，建议核对目标与端口范围后复测。")}
           </div>
         ) : (
           report.hosts.map((host) => (
@@ -796,35 +1025,73 @@ function ReportView({
         <div className="card-head ps-head">
           <span className="card-title">{t("扫描方法与执行记录")}</span>
           <span className="card-hint">
-            {t("工具链执行留痕；完整方法说明、风险等级定义与原始输出清单见 report.md")}
+            {isCustom
+              ? t("进阶模式实际执行命令与输出留痕；完整说明与原始输出清单见 report.md")
+              : t("工具链执行留痕；完整方法说明、风险等级定义与原始输出清单见 report.md")}
           </span>
         </div>
         <div className="ps-kv" style={{ marginBottom: 12 }}>
-          <span className="k">{t("扫描深度")}</span>
-          <span>
-            {t(DEPTH_LABEL[report.params.depth])}（{report.params.targetDisplay}）
-          </span>
-          <span className="k">{t("端口范围")}</span>
-          <span>{report.params.portSpecDesc}</span>
-          <span className="k">{t("授权协议")}</span>
-          <span>
-            {report.params.agreementVersion
-              ? tf(
-                  "已同意《端口扫描用户授权协议》v{0}（同意时间 {1}）",
-                  report.params.agreementVersion,
-                  report.params.agreementAcceptedAt || "—",
-                )
-              : t("未记录（历史版本报告）")}
-          </span>
-          <span className="k">{t("fscan POC")}</span>
-          <span>
-            {report.params.depth !== "deep"
-              ? t("未执行深度验证")
-              : report.params.fscanPoc
-                ? t("已启用（-nobr 禁用爆破）")
-                : t("已禁用（附加 -nopoc）")}
-          </span>
+          {isCustom ? (
+            <>
+              <span className="k">{t("扫描模式")}</span>
+              <span>{t("进阶：自定义命令")}</span>
+              <span className="k">{t("单工具超时")}</span>
+              <span>
+                {tf("{0} 秒", report.params.customTimeoutSecs > 0 ? report.params.customTimeoutSecs : 900)}
+              </span>
+              <span className="k">{t("授权协议")}</span>
+              <span>
+                {report.params.agreementVersion
+                  ? tf(
+                      "已同意《端口扫描用户授权协议》v{0}（同意时间 {1}）",
+                      report.params.agreementVersion,
+                      report.params.agreementAcceptedAt || "—",
+                    )
+                  : t("未记录（历史版本报告）")}
+              </span>
+            </>
+          ) : (
+            <>
+              <span className="k">{t("扫描深度")}</span>
+              <span>
+                {t(DEPTH_LABEL[report.params.depth])}（{report.params.targetDisplay}）
+              </span>
+              <span className="k">{t("端口范围")}</span>
+              <span>{report.params.portSpecDesc}</span>
+              <span className="k">{t("授权协议")}</span>
+              <span>
+                {report.params.agreementVersion
+                  ? tf(
+                      "已同意《端口扫描用户授权协议》v{0}（同意时间 {1}）",
+                      report.params.agreementVersion,
+                      report.params.agreementAcceptedAt || "—",
+                    )
+                  : t("未记录（历史版本报告）")}
+              </span>
+              <span className="k">{t("fscan POC")}</span>
+              <span>
+                {report.params.depth !== "deep"
+                  ? t("未执行深度验证")
+                  : report.params.fscanPoc
+                    ? t("已启用（-nobr 禁用爆破）")
+                    : t("已禁用（附加 -nopoc）")}
+              </span>
+            </>
+          )}
         </div>
+        {isCustom && report.params.customCommands.length > 0 && (
+          <div className="ps-custom-submitted">
+            <div className="cell-k" style={{ marginBottom: 6 }}>
+              {t("用户填写的命令")}
+            </div>
+            {report.params.customCommands.map((c, i) => (
+              <div className="ps-custom-submitted-row" key={i}>
+                <span className="tag muted">{customToolLabel(c.tool)}</span>
+                <code className="mono">{c.command}</code>
+              </div>
+            ))}
+          </div>
+        )}
         {report.stages.map((st, i) => (
           <div className="ps-stage" key={`${st.key}-${i}`}>
             <div className="ps-stage-head">

@@ -100,6 +100,7 @@ pub fn run() {
             portscan::portscan_tools,
             portscan::portscan_set_tool_path,
             portscan::portscan_start,
+            portscan::portscan_custom_start,
             portscan::portscan_cancel,
             agent::agent_config,
             agent::agent_save_model,
