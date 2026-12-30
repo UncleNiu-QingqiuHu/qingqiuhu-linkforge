@@ -67,18 +67,15 @@ Tauri 配置的核心项为：`plugins.updater.pubkey` 写入 minisign 公钥，
 
 ## 7. 安全模型与密钥管理
 
-更新清单与安装包必须由同一把 minisign 密钥配对，公钥已写入 `src-tauri/tauri.conf.json` 的 `plugins.updater.pubkey`，私钥在本机生成于 `.keys/updater.key` 且 `.keys/` 已加入 `.gitignore`；发布环境通过 `TAURI_SIGNING_PRIVATE_KEY` 注入私钥内容或路径，`scripts/sign-release.ps1` 在未显式设置该变量时会自动读取 `.keys\updater.key`，带口令的密钥还需配置 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`。本机这份联调密钥没有口令，正式发布前应使用 `pnpm tauri signer generate -w .keys/updater.key` 重新生成带口令密钥、同步替换 `tauri.conf.json` 中的公钥，并把私钥备份到密码管理器或 CI Secret，私钥一旦丢失已安装用户将无法再收到在线更新。
+更新清单与安装包必须由同一把 minisign 密钥配对，公钥已写入 `src-tauri/tauri.conf.json` 的 `plugins.updater.pubkey`，私钥与口令存放于本机 `.keys/`（已被 `.gitignore` 排除）与 GitHub Actions Secrets，发布环境通过 `TAURI_SIGNING_PRIVATE_KEY` 与 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` 注入，`scripts/sign-release.ps1` 在未显式设置 `TAURI_SIGNING_PRIVATE_KEY` 时仍会自动读取本地密钥文件以兼容手工兜底；2026-12-30 已完成密钥轮换，新密钥为带口令的 `.keys/updater-v2.key`（口令在 `.keys/updater-v2.key.pass`），旧的无口令联调密钥 `.keys/updater.key` 停止使用并仅作历史归档，`v4.4.9` 起全部使用新密钥且不再兼容旧版本自动升级，私钥与口令必须同时备份到密码管理器与 CI Secret，丢失后已安装用户将无法再收到在线更新，详细接入步骤见 [cicd-release.md](cicd-release.md)。
 
 `requireSignedVersion` 开启后清单中的版本号必须与安装包签名里记录的受信任版本注释一致，防止攻击者用旧版本安装包配合篡改后的版本号回放更新；清单中的 `signature` 由客户端内置公钥校验，来源不可信、下载不完整或签名被篡改时都不会进入可安装状态。应用侧还应保持 GitHub Release 的发布权限最小化，避免清单与签名文件被非发布人员改写。
 
 ## 8. 发布流程与清单格式
 
-发布带在线更新的版本按以下顺序执行：
+发布带在线更新的版本以 GitHub Actions 自动发版为主：推送 `v<版本>` 标签后 `release.yml` 先校验 `Cargo.toml`、`package.json`、`src-tauri/tauri.conf.json` 三处版本号与 `CHANGELOG.md` 条目一致，再在 `windows-x86_64`（`windows-latest`）、`darwin-aarch64`（`macos-latest`）、`darwin-x86_64`（`macos-15-intel`）与 `linux-x86_64`（`ubuntu-24.04`）四个平台并行构建，Windows 在构建链路中完成 Authenticode 签名与更新器 `.sig` 重签，四平台产物由 `scripts/ci/release.mjs stage` 统一规范化为 ASCII 资产名并写出清单片段，全部成功后 `publish` 任务合并片段生成包含四个平台键的 `latest.json`、抽取 `CHANGELOG.md` 发布说明并创建或更新 GitHub Release，最后对线上 `releases/latest/download/latest.json` 与四个资产地址做可达性校验；完整的 Secrets 配置、密钥轮换桥接与回滚步骤见 [cicd-release.md](cicd-release.md)。
 
-1. 同步提升 `Cargo.toml`（`[workspace.package].version`）、`package.json` 与 `src-tauri/tauri.conf.json` 三处版本号，并在 `CHANGELOG.md` 记录变更。
-2. 执行 `pwsh scripts/sign-release.ps1 -StoreDir <证书库目录> -IdentityId <签名身份> -Build -Bundle`，脚本按「签载荷 → 打 NSIS 包并产出 `.exe.sig` → 签安装包」顺序执行，打包阶段需要设置 `TAURI_SIGNING_PRIVATE_KEY`。
-3. 执行 `pwsh scripts/make-update-manifest.ps1 -Notes "<更新说明>"`，脚本读取 `tauri.conf.json` 的版本号，在默认的 `target\release\bundle\nsis` 目录中查找 `*-setup.exe` 与同名 `.sig`，在 `target\release\bundle\latest.json` 生成清单；可用 `-Version`、`-InstallerDir`、`-Target`、`-Tag`、`-Repo`、`-OutFile`、`-AssetName` 覆盖默认值，安装包文件名含非 ASCII 字符时清单 `url` 自动改用规范化英文资产名。
-4. 使用 `gh release create v<版本> <安装包> <安装包>.sig latest.json --title <标题> --notes <说明> --latest` 创建 Release，已有 Release 时改用 `gh release upload ... --clobber` 覆盖上传；清单与安装包、签名文件必须挂在同一个标签下，且**不要勾选 pre-release**，否则 GitHub 的 `releases/latest` 不会指向该版本，客户端会一直检查不到更新。
+本机手工兜底路径仍然保留，仅覆盖 Windows 单平台：同步提升三处版本号与 `CHANGELOG.md` 后执行 `pwsh scripts/sign-release.ps1 -StoreDir <证书库目录> -IdentityId <签名身份> -Build -Bundle` 完成构建、打标记、签载荷、打包、签安装包与重签 `.sig`，再执行 `pwsh scripts/make-update-manifest.ps1 -Notes "<更新说明>"` 生成单平台清单，最后用 `gh release create v<版本> ... --latest` 发布，**不要勾选「Set as a pre-release」**，否则 GitHub 的 `releases/latest` 不会指向该版本，客户端将检查不到更新；多平台清单不由该 PowerShell 脚本生成，须以 CI 的 `scripts/ci/release.mjs` 结果为准。
 
 GitHub Release 的资产名仅支持 ASCII 字符，上传中文文件名时会被服务端静默清洗（实测 `青丘湖Linkforge_4.4.6_x64-setup.exe` 被截为 `Linkforge_4.4.6_x64-setup.exe`，纯中文名直接变成 `default.cer`），导致清单 `url` 下载 404；因此 `productName` 为「青丘湖Linkforge」时，本机构建产物仍是中文文件名，但上传资产与清单 `url` 必须使用规范化英文资产名 `qingqiuhu-linkforge_<版本>_x64-setup.exe`。`make-update-manifest.ps1` 检测到安装包文件名含非 ASCII 字符时会自动按仓库名与版本生成该资产名，并打印「上传资产名」与提醒，也可用 `-AssetName` 显式指定；发布时须把安装包按该资产名上传（复制改名为资产名后上传，或 REST API 上传时用 `name=` 参数指定），`.sig` 资产名与安装包资产名同名并追加 `.sig` 后缀，`latest.json` 中的 `url` 与 `signature` 必须与实际上传的资产名、`.sig` 内容一致。
 
@@ -102,4 +99,4 @@ GitHub Release 的资产名仅支持 ASCII 字符，上传中文文件名时会�
 
 已完成的自动化验证包括：`cargo test` 工作区 **333 通过 / 0 失败 / 3 忽略**，其中 `updater` 模块单测 5 项覆盖默认配置、camelCase 序列化与状态序列化等；`cargo test -p qqhu-app --test updater_e2e` **1 通过 / 0 失败**，该测试使用项目真实 `tauri.conf.json` 的更新配置、固定测试公钥与本地 HTTP 更新源，覆盖「检查清单 → 自动下载 → 验签成功进入待安装」以及「篡改签名后进入错误状态且下载进度清零」两条路径；`pnpm build` 类型检查与前端构建通过；`scripts/make-update-manifest.ps1` 已对 `pnpm tauri signer sign --app-version 4.0.1` 签出的测试安装包实际运行，逐项校验了 `version`、`platforms.windows-x86_64.signature`、`url` 与 `pub_date` 字段。
 
-尚未完成实机验证的部分需要发布后补证：真实 GitHub Release 的在线检查与安装包覆盖重启链路需在发布后实机验证；`4.0.0-alpha.20` 及更早版本没有更新模块，存量用户需要手工安装一次 `4.0.1` 后才能进入在线更新链路；清单脚本目前只生成 `windows-x86_64` 平台项，macOS 与 Linux 需要按 `.app.tar.gz` 与 `.AppImage` 产物补齐对应平台键并逐个签名。
+尚未完成实机验证的部分需要发布后补证：真实 GitHub Release 的在线检查与安装包覆盖重启链路需在发布后实机验证；`4.0.0-alpha.20` 及更早版本没有更新模块，存量用户需要手工安装一次 `4.0.1` 后才能进入在线更新链路；多平台清单已由 CI 产出四个平台键（`windows-x86_64`、`darwin-aarch64`、`darwin-x86_64`、`linux-x86_64`），但 macOS 产物为 ad-hoc 签名且未 Apple 公证、Linux 无 Authenticode 等价签名，两者仅有 minisign 更新签名保护；首次 `v4.4.9` 自动发版路径尚待推送标签后实机验证。

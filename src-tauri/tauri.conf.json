@@ -50,7 +50,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDU4M0I3RjJCQzJGQTExMTAKUldRUUVmckNLMzg3V0VqZXNwVUVIcWF3OFRTUjVnMW5qLzNOWTFRVUpnc3psa01DQzllOFFraTMK",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEY5NEVDMUIzNDE2RDhGNTIKUldSU2oyMUJzOEZPK2ZYV3ZwU1k3aFVpandna1BsbWdreVRmckcrQWU4K1ZZUGx6QklmYnhBdkUK",
       "endpoints": [
         "https://github.com/UncleNiu-QingqiuHu/qingqiuhu-linkforge/releases/latest/download/latest.json"
       ],

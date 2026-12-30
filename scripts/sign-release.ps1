@@ -142,7 +142,11 @@ if ($installers.Count -gt 0) {
     Write-Host "==> 刷新 Tauri 更新签名" -ForegroundColor Cyan
     $keyValue = $env:TAURI_SIGNING_PRIVATE_KEY
     $useKeyPath = $false
-    if ($keyValue -and (Test-Path -LiteralPath $keyValue -PathType Leaf)) {
+    $isKeyFile = $false
+    if ($keyValue) {
+        try { $isKeyFile = [System.IO.File]::Exists($keyValue) } catch { $isKeyFile = $false }
+    }
+    if ($isKeyFile) {
         $env:TAURI_SIGNING_PRIVATE_KEY_PATH = (Resolve-Path -LiteralPath $keyValue).Path
         Remove-Item Env:TAURI_SIGNING_PRIVATE_KEY -ErrorAction SilentlyContinue
         $useKeyPath = $true

@@ -1,0 +1,226 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  verify:
+    name: 校验发布版本
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: 安装 Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      - name: 校验 tag、三处版本号与 CHANGELOG 一致
+        id: check
+        run: node scripts/ci/release.mjs check --tag "$GITHUB_REF_NAME"
+
+  build:
+    name: 构建 ${{ matrix.platform }}
+    needs: verify
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - os: windows-latest
+            platform: windows-x86_64
+          - os: ubuntu-24.04
+            platform: linux-x86_64
+          - os: macos-latest
+            platform: darwin-aarch64
+          - os: macos-15-intel
+            platform: darwin-x86_64
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: 安装 pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 10.26.2
+
+      - name: 安装 Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: 安装 Linux 系统依赖
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev \
+            librsvg2-dev libssl-dev libxdo-dev patchelf
+
+      - name: 安装前端依赖
+        shell: bash
+        run: pnpm install --frozen-lockfile
+
+      - name: 安装 Rust 稳定工具链
+        shell: bash
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+          rustc -V
+          cargo -V
+
+      - name: 缓存 Cargo 构建产物
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: release-${{ matrix.platform }}
+
+      - name: Windows 构建、Authenticode 签名与安装包签名
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          QQHU_CODESIGN_PFX_BASE64: ${{ secrets.QQHU_CODESIGN_PFX_BASE64 }}
+          QQHU_CODESIGN_PFX_PASSWORD: ${{ secrets.QQHU_CODESIGN_PFX_PASSWORD }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          if ([string]::IsNullOrWhiteSpace($env:TAURI_SIGNING_PRIVATE_KEY)) { throw "缺少 Secret：TAURI_SIGNING_PRIVATE_KEY" }
+          if ([string]::IsNullOrWhiteSpace($env:QQHU_CODESIGN_PFX_BASE64)) { throw "缺少 Secret：QQHU_CODESIGN_PFX_BASE64" }
+          if ([string]::IsNullOrWhiteSpace($env:QQHU_CODESIGN_PFX_PASSWORD)) { throw "缺少 Secret：QQHU_CODESIGN_PFX_PASSWORD" }
+
+          $store = Join-Path $env:RUNNER_TEMP "codesign-store"
+          $pfx = Join-Path $env:RUNNER_TEMP "codesign-identity.pfx"
+          [System.IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:QQHU_CODESIGN_PFX_BASE64))
+
+          cargo build -p qqhu-codesign --bin qqhu-codesign --release --locked
+          if ($LASTEXITCODE -ne 0) { throw "签名 CLI 构建失败" }
+
+          & .\target\release\qqhu-codesign.exe cert import --store $store --pfx $pfx --password $env:QQHU_CODESIGN_PFX_PASSWORD
+          if ($LASTEXITCODE -ne 0) { throw "签名身份导入失败" }
+          Remove-Item -LiteralPath $pfx -Force -ErrorAction SilentlyContinue
+
+          $identityDir = Get-ChildItem -LiteralPath (Join-Path $store "identities") -Directory | Select-Object -First 1
+          if (-not $identityDir) { throw "证书库中未找到已导入的签名身份" }
+          $identityId = $identityDir.Name
+          Write-Host "==> 已导入代码签名身份：$identityId"
+
+          pwsh -NoProfile -File scripts\sign-release.ps1 -StoreDir $store -IdentityId $identityId -Build -Bundle
+          if ($LASTEXITCODE -ne 0) { throw "发布构建或签名失败" }
+
+          $installer = Get-ChildItem -LiteralPath "target\release\bundle\nsis" -Filter "*-setup.exe" -File | Select-Object -First 1
+          if (-not $installer) { throw "未找到 NSIS 安装包" }
+          & .\target\release\qqhu-codesign.exe verify $installer.FullName
+          if ($LASTEXITCODE -ne 0) { throw "安装包 Authenticode 验签失败" }
+          & .\target\release\qqhu-codesign.exe verify (Join-Path "target\release" "qingqiuhu-linkforge.exe")
+          if ($LASTEXITCODE -ne 0) { throw "主程序 Authenticode 验签失败" }
+
+      - name: macOS 构建（ad-hoc 签名）与更新签名
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then echo "缺少 Secret：TAURI_SIGNING_PRIVATE_KEY" >&2; exit 1; fi
+          pnpm tauri build --ci --config '{"bundle":{"macOS":{"signingIdentity":"-"}}}'
+
+      - name: Linux 构建与更新签名
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then echo "缺少 Secret：TAURI_SIGNING_PRIVATE_KEY" >&2; exit 1; fi
+          pnpm tauri build --ci --bundles appimage deb
+
+      - name: 暂存发布资产并生成平台清单片段
+        shell: bash
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: node scripts/ci/release.mjs stage --platform "$PLATFORM" --version "$VERSION" --tag "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --out release-assets
+
+      - name: 上传平台构建产物
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ matrix.platform }}
+          path: release-assets/*
+          if-no-files-found: error
+          retention-days: 3
+
+  publish:
+    name: 汇总清单并发布 GitHub Release
+    needs: [verify, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: 安装 Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      - name: 下载四平台构建产物
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-*
+          path: release-assets
+          merge-multiple: true
+
+      - name: 生成发布说明与 latest.json
+        shell: bash
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          node scripts/ci/release.mjs notes --version "$VERSION" --out release-notes.md
+          node scripts/ci/release.mjs manifest --dir release-assets --version "$VERSION" --notes-file release-notes.md
+          rm -f release-assets/manifest-*.json
+          cp assets/QingqiuhuCodeSignRootCA.cer release-assets/QingqiuhuCodeSignRootCA.cer
+          ls -la release-assets
+
+      - name: 创建或更新 GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/* --clobber
+            gh release edit "$TAG" --notes-file release-notes.md --latest
+          else
+            gh release create "$TAG" release-assets/* --title "$TAG" --notes-file release-notes.md --latest
+          fi
+
+      - name: 发布后在线校验清单与四平台资产可达
+        shell: bash
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          node scripts/ci/release.mjs verify \
+            --url "https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/latest.json" \
+            --version "$VERSION"

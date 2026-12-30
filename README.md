@@ -103,23 +103,23 @@ cargo test        # 跑 Rust 单测
 - **偏好**：`autoCheck` 与 `autoDownload` 默认均为 `true`，保存在数据根目录的 `config/update.json`，可在「关于 → 在线更新」直接切换。
 - **下载源**：默认读取 GitHub Release 最新版的 `latest.json`，可用环境变量 `QQHU_UPDATE_ENDPOINT` 临时覆盖为内网镜像或灰度地址（仅接受 HTTPS）。
 
-### 发布带更新的版本
+### 发布带更新的版本（CI 自动发版）
 
-更新清单与安装包必须由同一把 minisign 密钥配对，公钥已写入 `src-tauri/tauri.conf.json` 的 `plugins.updater.pubkey`，私钥只保存在本机 `.keys/updater.key`（已在 `.gitignore` 中排除），**请立即把该私钥备份到密码管理器或 CI Secret，丢失后将无法给已安装的用户推送更新**；本机这份是联调生成的无密码密钥，正式发布前建议用 `pnpm tauri signer generate -w .keys/updater.key` 交互设置口令重新生成、同步替换 `pubkey`，并在发布环境同时配置 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`。
+仓库已接入 GitHub Actions 自动发版：`.github/workflows/ci.yml` 在拉取请求与 `main` 推送时执行前端构建与三平台 Rust 测试，`.github/workflows/release.yml` 由推送 `v*` 标签触发，先校验标签、三处版本号与 `CHANGELOG.md` 一致，再并行构建 `windows-x86_64`、`darwin-aarch64`、`darwin-x86_64`、`linux-x86_64` 四个平台产物，其中 Windows 由 `scripts/sign-release.ps1` 完成 Authenticode 与更新签名，四平台产物统一由 `scripts/ci/release.mjs` 规范化为 ASCII 资产名并合并生成多平台 `latest.json`，全部成功后自动创建 GitHub Release 并在线校验四个平台资产可达；完整的 Secrets 清单、密钥轮换桥接方案、回滚步骤与首次运行待验证项见 [docs/cicd-release.md](docs/cicd-release.md)。
 
-1. 同步提升 `Cargo.toml`、`package.json`、`src-tauri/tauri.conf.json` 的版本号并更新 `CHANGELOG.md`。
-2. 执行 `pwsh scripts/sign-release.ps1 -StoreDir <证书库目录> -IdentityId <签名身份> -Build -Bundle`，脚本在未设置 `TAURI_SIGNING_PRIVATE_KEY` 时自动读取 `.keys\updater.key`，按「构建 `--no-bundle` → 写 bundle 类型标记 → 签载荷 → `tauri bundle --no-binary-patching` → 签安装包 → 重签更新器 `.sig`」的顺序执行（Tauri 打包阶段默认会改写主程序的 bundle 标记并使签名失效，脚本已把标记前置到签名之前）。
-3. 执行 `pwsh scripts/make-update-manifest.ps1 -Notes "<更新说明>"`，在 `target\release\bundle\latest.json` 生成清单，版本号取自 `tauri.conf.json`，下载地址指向 `v<版本>` 标签。
-4. 用 `gh release create v<版本> <安装包> <安装包>.sig latest.json QingqiuhuCodeSignRootCA.cer --latest`（已有 Release 时改用 `gh release upload ... --clobber`）发布；**不要勾选「Set as a pre-release」**，否则 GitHub 的 `releases/latest` 不会指向该版本，客户端将检查不到更新。
+更新清单与安装包必须由同一把 minisign 密钥配对，公钥已写入 `src-tauri/tauri.conf.json` 的 `plugins.updater.pubkey`；当前公钥已轮换为带口令的新密钥 `.keys/updater-v2.key`（口令存 `.keys/updater-v2.key.pass`，两者都位于已被 `.gitignore` 排除的 `.keys/` 目录），旧的无口令联调密钥 `.keys/updater.key` 已停用并仅作历史归档，`v4.4.9` 起直接使用新密钥签名且不再兼容旧版本自动升级，私钥与口令必须转入密码管理器并配置为 GitHub Secrets，**丢失私钥或口令后将无法给已安装用户推送更新**。
 
-发布产物使用本机证书库中 `Qingqiuhu Linkforge` 代码签名身份签出的 Authenticode 签名；`QingqiuhuCodeSignRootCA.cer` 是配套根证书（`pnpm` 构建脚本可导出，`ca export`），域内机器需通过 GPO 把它部署到「受信任的根证书颁发机构」后，UAC 与资源管理器才会显示发布者 `Qingqiuhu Linkforge`，未部署时 Windows 报告根证书不受信任（`CERT_E_UNTRUSTEDROOT`）。
+自动发版流程为：同步提升 `Cargo.toml`、`package.json`、`src-tauri/tauri.conf.json` 版本号并在 `CHANGELOG.md` 写入对应版本条目后提交到 `main`，再推送标签 `git tag v<版本> && git push origin main v<版本>` 触发 `release.yml`（无需人工审批），最后等待 Actions 完成并确认末尾线上校验步骤通过；本机仍保留 `scripts/sign-release.ps1` 与 `scripts/make-update-manifest.ps1` 作为 Windows 单平台手工兜底，多平台清单一律以 `scripts/ci/release.mjs` 为准。
 
-已知限制：当前清单脚本只生成 `windows-x86_64` 平台项，macOS 与 Linux 的自动更新需要按 `.app.tar.gz` / `.AppImage` 产物补齐对应平台键；首个带更新功能的版本需要用户手工安装一次，之后才能走在线更新。
+Windows 发布产物使用原证书库中 `Qingqiuhu Linkforge` 代码签名身份签出的 Authenticode 签名，CI 通过 Secret 注入导出的 PFX 在临时证书库中完成签名；`assets/QingqiuhuCodeSignRootCA.cer` 是配套根证书（与历史 Release 资产 SHA-256 一致），域内机器需通过 GPO 把它部署到「受信任的根证书颁发机构」后，UAC 与资源管理器才会显示发布者 `Qingqiuhu Linkforge`，未部署时 Windows 报告根证书不受信任（`CERT_E_UNTRUSTEDROOT`）。
+
+已知限制：macOS 产物为 ad-hoc 签名且未做 Apple 公证，首次打开需用户在 Finder 中右键打开；Linux 产物没有 Authenticode 等价代码签名，更新完整性由 minisign 更新签名覆盖；首个带更新功能的版本需要用户手工安装一次，之后才能走在线更新；自动发版的首次真实运行（`v4.4.9` 标签）尚需按 `docs/cicd-release.md` 第 7 节逐项验证。
 
 ## 目录结构
 
 ```text
 .
+├── .github/workflows/      # CI 校验（ci.yml）与标签触发的自动发版（release.yml）
 ├── Cargo.toml              # workspace 根
 ├── crates/
 │   ├── qqhu-core/          # 领域模型 / 子网计算 / 质量评分 / 扫描范围解析（零平台依赖）
@@ -137,8 +137,9 @@ cargo test        # 跑 Rust 单测
 │   ├── components/         # Sidebar / AiPanel / AiChat / AiSettings / AiSkills
 │   ├── modules/            # 各功能页面
 │   └── lib/                # 类型契约与 IPC 封装、i18n、主题
-├── docs/                   # 设计文档（code-signing.md 等）
-├── scripts/                # 发布辅助脚本（sign-release.ps1）
+├── assets/                 # 发布用根证书 QingqiuhuCodeSignRootCA.cer
+├── docs/                   # 设计文档（code-signing.md、cicd-release.md 等）
+├── scripts/                # 发布辅助脚本（sign-release.ps1、ci/release.mjs）
 ├── ThirdParty/             # 随包分发的第三方工具（iperf3 等）
 └── skills/                 # AI Agent 可加载的技能定义
 ```
@@ -209,7 +210,8 @@ ICMP 走二层，内核必须先解析 MAC 才能发包，探活完成后邻居�
 ## 待办
 
 - [x] `AppPaths`：跨平台可写目录解析（mac/Linux 不能写 app 包内部）
-- [ ] CI 三平台矩阵（windows / macos / ubuntu 跑 `cargo check` + `cargo test`）
+- [x] CI 三平台矩阵（windows / macos / ubuntu 跑 `cargo check` + `cargo test`）
+- [ ] 首次自动发版（推送 `v4.4.9` 标签）跑通并留存 Actions 运行证据
 - [x] 数字签名（证书身份 / 时间戳 / 批量签名 / 验签，见 [docs/code-signing.md](docs/code-signing.md)）
 - [x] 自动更新链路（见「在线更新」）
 - [ ] `qqhu-cli`：报告对拍与批量诊断入口
