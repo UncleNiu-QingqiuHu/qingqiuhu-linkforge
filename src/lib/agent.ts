@@ -48,6 +48,8 @@ export interface SkillCandidate {
 }
 
 export interface McpView {
+  /** 用户是否开启了 MCP 服务（默认关闭） */
+  enabled: boolean;
   /** 本程序可执行文件路径（MCP 客户端配置里的 command） */
   command: string;
   /** 启动参数（MCP 客户端配置里的 args） */
@@ -199,6 +201,12 @@ export async function agentSetPermission(mode: "auto" | "ask"): Promise<AgentCon
 export async function agentSetPersona(persona: string): Promise<AgentConfigView> {
   ensure();
   return invoke<AgentConfigView>("agent_set_persona", { persona });
+}
+
+/** 开启或关闭 MCP 服务（stdio 子进程读取同一份配置，关闭时外部调用会收到未开启错误）。 */
+export async function agentSetMcpEnabled(enabled: boolean): Promise<AgentConfigView> {
+  ensure();
+  return invoke<AgentConfigView>("agent_mcp_set_enabled", { enabled });
 }
 
 export async function agentScanSkills(): Promise<SkillCandidate[]> {

@@ -146,7 +146,7 @@ textarea {
      右栏会被 .app 的 overflow:hidden 直接裁掉 —— 表现就是 AI 面板
      右侧内容被切，和里面放了什么无关。字号放大后侧栏与右栏同步加宽。
      两侧列宽由 --sidebar-w / --ai-w 控制，用户可直接拖动分隔条调整。 */
-  grid-template-columns: var(--sidebar-w, 236px) minmax(0, 1fr) minmax(0, var(--ai-w, 480px));
+  grid-template-columns: var(--sidebar-w, 236px) minmax(0, 1fr) minmax(0, var(--ai-w, 560px));
   height: 100%;
   overflow: hidden;
 }
@@ -187,7 +187,7 @@ textarea {
 }
 
 .resizer-ai {
-  left: calc(100% - var(--ai-w, 480px) - 4px);
+  left: calc(100% - var(--ai-w, 560px) - 4px);
 }
 
 /* 拖动过程中锁住文字选中与全局光标，避免指针滑出热区时选中文本 */
@@ -1891,6 +1891,7 @@ code {
   font-size: 11px;
   border: 1px solid var(--border-strong);
   color: var(--text-faint);
+  white-space: nowrap;
 }
 
 .badge.warn {
@@ -1972,8 +1973,18 @@ code {
   margin-top: 4px;
 }
 
+/* AI 面板设置/技能页的分类标题：比说明文字重一档，避免和正文糊在一起 */
+.ai-body .section-title {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text);
+}
+
 .mcp-snippet {
   margin: 0;
+  /* 父容器是 flex 列且自身 overflow:auto，不锁 flex 会被压扁成一条细缝 */
+  flex: 0 0 auto;
   padding: 10px;
   max-height: 168px;
   overflow: auto;

@@ -9,7 +9,7 @@
 //! - 日志一律写 stderr，避免污染协议通道；
 //! - 每次请求实时读取配置，桌面端改了执业身份或权限，下一次调用立即生效。
 
-use crate::agent::{self, AgentState};
+use crate::agent::{self, AgentConfigView, AgentState};
 use qqhu_agent::chat::{FunctionCall, ToolCall};
 use qqhu_agent::config::AgentConfig;
 use qqhu_agent::mcp as proto;
@@ -19,11 +19,15 @@ use std::io::{self, BufRead, Write};
 
 /// 启动参数：main 识别到它就不启动窗口，直接进入 stdio 子模式。
 pub const STDIO_FLAG: &str = "--mcp-stdio";
+/// JSON-RPC 服务端自定义错误码：MCP 服务未开启。
+const ERR_DISABLED: i64 = -32000;
 
 /// 返回给设置页的 MCP 接入信息。
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct McpView {
+    /// 用户是否开启了 MCP 服务（默认关闭）
+    pub enabled: bool,
     /// 本程序可执行文件路径（客户端配置里的 command）
     pub command: String,
     /// 启动参数（客户端配置里的 args）
@@ -39,25 +43,41 @@ pub fn expose_commands(cfg: &AgentConfig) -> bool {
     cfg.allow_commands && !cfg.confirm_commands
 }
 
-/// 组装设置页展示的接入信息：程序路径、启动参数与当前工具清单。
+/// 组装设置页展示的接入信息：开关状态、程序路径、启动参数与当前工具清单。
 pub fn view(cfg: &AgentConfig) -> McpView {
     let command = std::env::current_exe()
         .map(|p| p.to_string_lossy().to_string())
         .unwrap_or_else(|_| "qingqiuhu-linkforge.exe".to_string());
     McpView {
+        enabled: cfg.mcp.enabled,
         command,
         args: vec![STDIO_FLAG.to_string()],
         tools: proto::tool_names(cfg.persona, expose_commands(cfg)),
     }
 }
 
+/// 设置页切换 MCP 服务开关：落盘后生效，stdio 子进程每次请求实时读取该配置。
+#[tauri::command]
+pub fn agent_mcp_set_enabled(enabled: bool) -> Result<AgentConfigView, String> {
+    let store = agent::store();
+    let mut cfg = store.load();
+    cfg.mcp.enabled = enabled;
+    store.save(&cfg)?;
+    Ok(agent::config_view(&cfg))
+}
+
+/// 未开启 MCP 服务时返回给客户端的错误文本。
+pub const DISABLED_MESSAGE: &str =
+    "MCP 服务未开启：请在青丘湖 Linkforge 的「设置 → MCP 服务」中开启后重试。";
+
 /// 逐行处理输入：一行一条 JSON-RPC 消息，响应同样一行一条写回。
 ///
-/// `ctx` 与 `execute` 做成闭包是为了单测能脱离配置文件与真实工具执行；
-/// 生产路径里分别实时读配置、调用 [`execute_tool`]。
+/// `enabled`、`ctx` 与 `execute` 做成闭包是为了单测能脱离配置文件与真实工具执行；
+/// 生产路径里分别实时读开关、实时读身份权限、调用 [`execute_tool`]。
 pub fn serve<R: BufRead, W: Write>(
     mut reader: R,
     writer: &mut W,
+    enabled: &mut dyn FnMut() -> bool,
     ctx: &mut dyn FnMut() -> proto::ServerCtx,
     execute: &mut dyn FnMut(&str, Value) -> Result<String, String>,
 ) -> io::Result<()> {
@@ -93,6 +113,27 @@ pub fn serve<R: BufRead, W: Write>(
             let resp =
                 proto::error_response(Value::Null, proto::ERR_INVALID_REQUEST, "空批量请求");
             write_line(writer, &resp)?;
+            continue;
+        }
+
+        // 开关默认关闭：未开启时不派发任何工具，带 id 的请求统一回错误，通知静默丢弃
+        if !enabled() {
+            let mut replies: Vec<Value> = Vec::new();
+            for msg in &messages {
+                let Some(id) = msg.get("id").cloned() else {
+                    continue;
+                };
+                replies.push(proto::error_response(id, ERR_DISABLED, DISABLED_MESSAGE));
+            }
+            if replies.is_empty() {
+                continue;
+            }
+            let payload = if is_batch {
+                Value::Array(replies)
+            } else {
+                replies.remove(0)
+            };
+            write_line(writer, &payload)?;
             continue;
         }
 
@@ -157,6 +198,7 @@ pub fn run() -> i32 {
     let stdin = io::stdin();
     let stdout = io::stdout();
     let mut out = io::BufWriter::new(stdout.lock());
+    let mut enabled = || agent::store().load().mcp.enabled;
     let mut ctx = || -> proto::ServerCtx {
         let cfg = agent::store().load();
         proto::ServerCtx {
@@ -166,7 +208,13 @@ pub fn run() -> i32 {
     };
     let mut execute =
         |name: &str, arguments: Value| -> Result<String, String> { execute_tool(&rt, name, arguments) };
-    match serve(stdin.lock(), &mut out, &mut ctx, &mut execute) {
+    match serve(
+        stdin.lock(),
+        &mut out,
+        &mut enabled,
+        &mut ctx,
+        &mut execute,
+    ) {
         Ok(()) => 0,
         Err(e) => {
             eprintln!("[mcp] stdio 通道读写失败：{e}");
@@ -183,6 +231,10 @@ fn execute_tool(
     arguments: Value,
 ) -> Result<String, String> {
     let cfg = agent::store().load();
+    // 二次防线：开关关闭时即使有请求绕过协议层，也不执行任何工具
+    if !cfg.mcp.enabled {
+        return Err(DISABLED_MESSAGE.into());
+    }
     // 二次防线：即使外部在权限切换间隙拿到旧工具清单，询问档也不允许无界面执行本机命令
     if name == "run_command" && !expose_commands(&cfg) {
         return Err(
@@ -225,11 +277,12 @@ mod tests {
         }
     }
 
-    fn run_lines(input: &str, expose: bool) -> Vec<String> {
+    fn run_lines(input: &str, expose: bool, enabled: bool) -> Vec<String> {
         let mut out: Vec<u8> = Vec::new();
+        let mut flag = || enabled;
         let mut ctx = fixed_ctx(Persona::Network, expose);
         let mut execute = fake_execute;
-        serve(Cursor::new(input.as_bytes()), &mut out, &mut ctx, &mut execute).unwrap();
+        serve(Cursor::new(input.as_bytes()), &mut out, &mut flag, &mut ctx, &mut execute).unwrap();
         String::from_utf8(out)
             .unwrap()
             .lines()
@@ -251,7 +304,7 @@ mod tests {
         .join("\n")
             + "\n";
 
-        let lines = run_lines(&input, false);
+        let lines = run_lines(&input, false, true);
         // 6 条输入里只有「通知」不回复 → 5 行输出，每一行都是独立合法 JSON
         assert_eq!(lines.len(), 5, "输出：{lines:#?}");
         let msgs: Vec<Value> = lines
@@ -300,7 +353,7 @@ mod tests {
     #[test]
     fn expose_flag_controls_run_command() {
         let input = r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#;
-        let lines = run_lines(&format!("{input}\n"), true);
+        let lines = run_lines(&format!("{input}\n"), true, true);
         let body: Value = serde_json::from_str(&lines[0]).unwrap();
         let names: Vec<&str> = body["result"]["tools"]
             .as_array()
@@ -312,7 +365,7 @@ mod tests {
 
         // 自动档下 run_command 会进入执行器（这里由假执行器返回失败，证明没有在协议层被拦）
         let call = r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"run_command","arguments":{"program":"ping","args":["1.1.1.1"]}}}"#;
-        let lines = run_lines(&format!("{call}\n"), true);
+        let lines = run_lines(&format!("{call}\n"), true, true);
         let body: Value = serde_json::from_str(&lines[0]).unwrap();
         assert_eq!(body["result"]["isError"], true);
         assert_eq!(
@@ -332,7 +385,7 @@ mod tests {
         ]
         .join("\n")
             + "\n";
-        let lines = run_lines(&input, false);
+        let lines = run_lines(&input, false, true);
         assert_eq!(lines.len(), 3, "输出：{lines:#?}");
 
         // 非法 JSON：parse error，id 为 null，且不中断后续消息处理
@@ -355,8 +408,90 @@ mod tests {
 
     #[test]
     fn blank_input_produces_no_output() {
-        let lines = run_lines("\n\n", false);
+        let lines = run_lines("\n\n", false, true);
         assert!(lines.is_empty());
+    }
+
+    #[test]
+    fn disabled_service_rejects_requests_without_executing_tools() {
+        let mut executed = 0usize;
+        let mut out: Vec<u8> = Vec::new();
+        let mut flag = || false;
+        let mut ctx = fixed_ctx(Persona::Network, true);
+        let mut execute = |name: &str, arguments: Value| -> Result<String, String> {
+            executed += 1;
+            fake_execute(name, arguments)
+        };
+        let input = concat!(
+            "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}\n",
+            // 通知在关闭状态下同样不回复
+            "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}\n",
+            "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"ping_host\",\"arguments\":{}}}\n",
+            "[{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ping\"},{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"},{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/list\"}]\n"
+        );
+        serve(
+            Cursor::new(input.as_bytes()),
+            &mut out,
+            &mut flag,
+            &mut ctx,
+            &mut execute,
+        )
+        .unwrap();
+        let lines: Vec<Value> = String::from_utf8(out)
+            .unwrap()
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect();
+        // 3 条带 id 的普通请求 + 批量里 2 条带 id 的请求（批量合为一行），通知不产生响应
+        assert_eq!(lines.len(), 3, "输出：{lines:#?}");
+        for line in &lines[..2] {
+            assert_eq!(line["error"]["code"], -32000);
+            assert!(line["error"]["message"]
+                .as_str()
+                .unwrap()
+                .contains("MCP 服务未开启"));
+        }
+        let batch = lines[2].as_array().unwrap();
+        assert_eq!(batch.len(), 2);
+        assert_eq!(batch[0]["id"], 3);
+        assert_eq!(batch[0]["error"]["code"], -32000);
+        assert_eq!(batch[1]["id"], 4);
+        assert_eq!(batch[1]["error"]["code"], -32000);
+        // 关闭状态下任何工具都不会被执行
+        assert_eq!(executed, 0);
+    }
+
+    #[test]
+    fn switch_is_read_per_message() {
+        // 模拟用户在服务运行期间打开开关：下一条消息立即按开启处理
+        let mut checks = 0;
+        let mut flag = move || {
+            checks += 1;
+            checks > 1
+        };
+        let mut out: Vec<u8> = Vec::new();
+        let mut ctx = fixed_ctx(Persona::Network, false);
+        let mut execute = fake_execute;
+        let input = concat!(
+            "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}\n",
+            "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ping\"}\n"
+        );
+        serve(
+            Cursor::new(input.as_bytes()),
+            &mut out,
+            &mut flag,
+            &mut ctx,
+            &mut execute,
+        )
+        .unwrap();
+        let lines: Vec<Value> = String::from_utf8(out)
+            .unwrap()
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect();
+        assert_eq!(lines.len(), 2);
+        assert_eq!(lines[0]["error"]["code"], -32000);
+        assert_eq!(lines[1]["result"], serde_json::json!({}));
     }
 
     #[test]
@@ -381,7 +516,15 @@ mod tests {
             "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}\n"
         );
         let mut execute = fake_execute;
-        serve(Cursor::new(input.as_bytes()), &mut out, &mut ctx, &mut execute).unwrap();
+        let mut flag = || true;
+        serve(
+            Cursor::new(input.as_bytes()),
+            &mut out,
+            &mut flag,
+            &mut ctx,
+            &mut execute,
+        )
+        .unwrap();
         let lines: Vec<Value> = String::from_utf8(out)
             .unwrap()
             .lines()
@@ -408,6 +551,8 @@ mod tests {
     fn view_matches_identity_and_permission() {
         let cfg = AgentConfig::default();
         let v = view(&cfg);
+        // 默认关闭，由用户自行在设置页开启
+        assert!(!v.enabled);
         assert_eq!(v.args, vec![STDIO_FLAG.to_string()]);
         assert!(!v.command.is_empty());
         assert!(v.tools.contains(&"ping_host".to_string()));
@@ -418,5 +563,8 @@ mod tests {
         cfg.set_permission_mode(qqhu_agent::config::PermissionMode::Auto);
         let v = view(&cfg);
         assert!(v.tools.contains(&"run_command".to_string()));
+
+        cfg.mcp.enabled = true;
+        assert!(view(&cfg).enabled);
     }
 }

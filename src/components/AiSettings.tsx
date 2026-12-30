@@ -4,6 +4,7 @@ import {
   agentFetchModels,
   agentSaveModel,
   agentSetActiveModel,
+  agentSetMcpEnabled,
   agentSetPermission,
   agentSetPersona,
 } from "../lib/agent";
@@ -529,7 +530,26 @@ export default function AiSettings({ config, onReload, onError, hidden }: Props)
       <p className="ai-tip" style={{ textAlign: "left" }}>
         {t("把本工具的内置只读诊断能力以 MCP 协议开放给其它 Agent：把下面的配置加入支持 MCP 的客户端（Claude Code、Cursor、Cline 等），客户端需要时以 stdio 子进程方式拉起本工具，用完即退出，不监听端口也不需要令牌。")}
       </p>
-      {mcp && (
+      <label className="check" style={{ alignItems: "flex-start" }}>
+        <input
+          type="checkbox"
+          checked={mcp?.enabled ?? false}
+          disabled={busy}
+          onChange={(e) => void run(() => agentSetMcpEnabled(e.target.checked))}
+        />
+        <span>
+          {t("开启 MCP 服务")}
+          <span className="ai-tip">
+            {t("默认关闭；开启后外部 Agent 才能通过 MCP 子进程调用本工具的只读诊断能力，关闭时外部调用只会收到未开启错误。")}
+          </span>
+        </span>
+      </label>
+      {mcp && !mcp.enabled && (
+        <p className="ai-tip" style={{ textAlign: "left" }}>
+          {t("当前未开启：开启后这里会生成客户端配置与当前对外工具清单。")}
+        </p>
+      )}
+      {mcp && mcp.enabled && (
         <>
           <pre className="mcp-snippet">{mcpConfig}</pre>
           <div style={{ display: "flex", gap: 6, alignItems: "center" }}>

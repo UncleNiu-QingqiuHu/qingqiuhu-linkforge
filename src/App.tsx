@@ -95,11 +95,11 @@ const VIEWS: Record<string, ModuleView> = {
 const SIDEBAR_DEFAULT = 236;
 const SIDEBAR_MIN = 180;
 const SIDEBAR_MAX = 420;
-const AI_DEFAULT = 480;
+const AI_DEFAULT = 560;
 const AI_MIN = 320;
 const AI_MAX = 760;
 const SIDEBAR_WIDTH_KEY = "qqhu.sidebarWidth";
-const AI_WIDTH_KEY = "qqhu.aiWidth.v2";
+const AI_WIDTH_KEY = "qqhu.aiWidth.v3";
 
 function clampWidth(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, Math.round(value)));

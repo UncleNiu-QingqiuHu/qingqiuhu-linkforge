@@ -148,6 +148,7 @@ pub fn run() {
             agent::agent_session_delete,
             agent::agent_session_append,
             agent::agent_session_export,
+            mcp_stdio::agent_mcp_set_enabled,
             updater::update_status,
             updater::update_config_get,
             updater::update_config_set,

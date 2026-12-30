@@ -172,6 +172,16 @@ pub fn new_id() -> String {
     uuid::Uuid::new_v4().simple().to_string()[..12].to_string()
 }
 
+/// MCP 服务配置：是否允许外部 Agent 通过 MCP（stdio 子进程）调用本工具的只读诊断能力。
+/// 默认关闭，由用户在设置页自行开启。
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct McpConfig {
+    /// 是否开启 MCP 服务（默认关闭；关闭时 `--mcp-stdio` 只返回未开启错误）
+    #[serde(default)]
+    pub enabled: bool,
+}
+
 /// 全局配置。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -194,6 +204,9 @@ pub struct AgentConfig {
     /// 启停状态只能落在配置里 —— 不另建状态文件，避免两处真值。
     #[serde(default)]
     pub disabled_builtin: Vec<String>,
+    /// MCP 服务开关（默认关闭）
+    #[serde(default)]
+    pub mcp: McpConfig,
 }
 
 impl Default for AgentConfig {
@@ -206,6 +219,7 @@ impl Default for AgentConfig {
             confirm_commands: true,
             persona: Persona::default(),
             disabled_builtin: Vec::new(),
+            mcp: McpConfig::default(),
         }
     }
 }
@@ -503,5 +517,23 @@ mod tests {
         };
         cfg.normalize_active();
         assert_eq!(cfg.active_model.as_deref(), Some("m1"));
+    }
+
+    #[test]
+    fn mcp_defaults_to_disabled_and_round_trips() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = AgentStore::new(dir.path());
+
+        // 旧配置没有 mcp 字段：默认关闭
+        std::fs::create_dir_all(store.root()).unwrap();
+        std::fs::write(store.config_path(), "{}").unwrap();
+        assert!(!store.load().mcp.enabled);
+        assert!(!AgentConfig::default().mcp.enabled);
+
+        // 用户开启后落盘，重新加载保持开启
+        let mut cfg = store.load();
+        cfg.mcp.enabled = true;
+        store.save(&cfg).unwrap();
+        assert!(store.load().mcp.enabled);
     }
 }

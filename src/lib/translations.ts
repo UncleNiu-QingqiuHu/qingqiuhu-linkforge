@@ -737,6 +737,11 @@ export const EN: Record<string, string> = {
 
   // ---------------------------------------------------------------- MCP 服务
   "MCP 服务": "MCP Server",
+  "开启 MCP 服务": "Enable MCP server",
+  "默认关闭；开启后外部 Agent 才能通过 MCP 子进程调用本工具的只读诊断能力，关闭时外部调用只会收到未开启错误。":
+    "Off by default; once enabled, external Agents can call this tool's read-only diagnostics through the MCP child process. While off, external calls only receive a not-enabled error.",
+  "当前未开启：开启后这里会生成客户端配置与当前对外工具清单。":
+    "Currently off: turning it on generates the client config and the current tool list here.",
   "把本工具的内置只读诊断能力以 MCP 协议开放给其它 Agent：把下面的配置加入支持 MCP 的客户端（Claude Code、Cursor、Cline 等），客户端需要时以 stdio 子进程方式拉起本工具，用完即退出，不监听端口也不需要令牌。":
     "Exposes this tool's built-in read-only diagnostics to other Agents via MCP: add the config below to an MCP-capable client (Claude Code, Cursor, Cline, etc.). The client launches this tool as a stdio child process on demand and it exits when done — no port is opened and no token is needed.",
   "复制配置": "Copy config",
