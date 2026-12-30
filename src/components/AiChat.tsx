@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import Markdown from "./Markdown";
 import { t, tf } from "../lib/i18n";
 import {
   agentCancel,
@@ -687,7 +688,11 @@ export default function AiChat({
                   ))}
                 </div>
               )}
-              {m.text || (m.streaming && <span className="spin" />)}
+              {m.role === "agent" && m.text ? (
+                <Markdown text={m.text} />
+              ) : (
+                m.text || (m.streaming && <span className="spin" />)
+              )}
             </div>
           ))
         )}

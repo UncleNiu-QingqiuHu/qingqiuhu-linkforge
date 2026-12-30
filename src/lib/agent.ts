@@ -47,6 +47,15 @@ export interface SkillCandidate {
   imported: boolean;
 }
 
+export interface McpView {
+  /** 本程序可执行文件路径（MCP 客户端配置里的 command） */
+  command: string;
+  /** 启动参数（MCP 客户端配置里的 args） */
+  args: string[];
+  /** 当前对外暴露的工具名（随执业身份与命令权限实时变化） */
+  tools: string[];
+}
+
 export interface AgentConfigView {
   models: ModelView[];
   activeModel: string | null;
@@ -62,6 +71,8 @@ export interface AgentConfigView {
   vaultBackend: string;
   skills: Skill[];
   scanRoots: string[];
+  /** MCP（stdio）接入信息 */
+  mcp: McpView;
 }
 
 export interface ChatTurn {

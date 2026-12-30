@@ -833,6 +833,8 @@ body.col-resizing {
   background: var(--surface);
   border: 1px solid var(--border);
   color: var(--text-dim);
+  /* 模型回复走 Markdown 结构渲染，换行由 <br/> 与块级元素负责，不再整体保留模板空白 */
+  white-space: normal;
 }
 
 .bubble.sys {
@@ -840,6 +842,144 @@ body.col-resizing {
   border: 1px dashed var(--border-strong);
   color: var(--text-faint);
   font-size: 12px;
+}
+
+/* ---------------------------------------------------------------- Markdown 气泡 */
+
+.md {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.md-p,
+.md .md-p {
+  margin: 0;
+}
+
+.md .md-h {
+  margin: 2px 0 0;
+  color: var(--text);
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.md .md-h1 {
+  font-size: 15px;
+}
+
+.md .md-h2 {
+  font-size: 14px;
+}
+
+.md .md-h3,
+.md .md-h4 {
+  font-size: 13px;
+}
+
+.md .md-list {
+  margin: 0;
+  padding-left: 20px;
+}
+
+/* 列表保持块级排版，flex 会改变 li 的 list-item 显示导致项目符号消失 */
+.md .md-list li {
+  margin: 3px 0;
+}
+
+.md .md-list li > .md-list {
+  margin-top: 3px;
+}
+
+.md strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.md em {
+  font-style: italic;
+}
+
+.md del {
+  color: var(--text-faint);
+}
+
+.md a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  word-break: break-all;
+}
+
+.md .md-code {
+  padding: 1px 5px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 12px;
+  white-space: break-spaces;
+}
+
+.md .md-pre {
+  margin: 0;
+  padding: 8px 10px;
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+
+.md .md-pre code {
+  display: block;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.55;
+  white-space: pre;
+}
+
+.md .md-quote {
+  margin: 0;
+  padding: 2px 0 2px 10px;
+  border-left: 3px solid var(--border-strong);
+  color: var(--text-faint);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.md .md-hr {
+  margin: 2px 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+.md .md-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.md table {
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.md th,
+.md td {
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.md th {
+  background: var(--surface-2);
+  color: var(--text);
+  font-weight: 600;
 }
 
 .ai-foot {
@@ -1830,6 +1970,33 @@ code {
   color: var(--text-faint);
   text-transform: uppercase;
   margin-top: 4px;
+}
+
+.mcp-snippet {
+  margin: 0;
+  padding: 10px;
+  max-height: 168px;
+  overflow: auto;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text-dim);
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: pre;
+  user-select: text;
+}
+
+.mcp-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.mcp-tools .tag {
+  font-family: var(--mono);
+  font-size: 11px;
 }
 
 .model-row,

@@ -88,6 +88,8 @@ pub struct AgentConfigView {
     pub skills: Vec<Skill>,
     /// 扫描根（存在才有），让用户知道技能是从哪来的
     pub scan_roots: Vec<String>,
+    /// MCP 接入信息（stdio 模式）：程序路径、启动参数与当前对外工具清单
+    pub mcp: crate::mcp_stdio::McpView,
 }
 
 #[derive(Debug, Serialize)]
@@ -99,7 +101,7 @@ pub struct ChatReply {
     pub cancelled: bool,
 }
 
-fn store() -> AgentStore {
+pub(crate) fn store() -> AgentStore {
     AgentStore::new(paths::agent_dir())
 }
 
@@ -107,7 +109,7 @@ fn secret_store() -> secrets::SecretStore {
     secrets::store(paths::agent_dir().join("secrets"))
 }
 
-fn config_view(cfg: &AgentConfig) -> AgentConfigView {
+pub(crate) fn config_view(cfg: &AgentConfig) -> AgentConfigView {
     let vault = secret_store();
     let models = cfg
         .models
@@ -138,6 +140,7 @@ fn config_view(cfg: &AgentConfig) -> AgentConfigView {
             .into_iter()
             .map(|(p, label)| format!("{label}：{}", p.display()))
             .collect(),
+        mcp: crate::mcp_stdio::view(cfg),
     }
 }
 
@@ -552,7 +555,7 @@ async fn run_chat(
                     cancelled: true,
                 });
             }
-            let outcome = run_tool(app, state, &cfg, call).await;
+            let outcome = run_tool(Some(app), state, &cfg, call).await;
             match &outcome {
                 Ok(done) => {
                     let _ = app.emit(
@@ -605,13 +608,19 @@ async fn run_chat(
 ///
 /// `text` 是回填给模型的完整输出，`summary` 是给人看的一句话 ——
 /// 工具返回的 JSON 塞进对话标签和报告表格里没法读，摘要必须在这里生成。
-struct ToolOutcome {
-    text: String,
-    summary: String,
+///
+/// MCP 服务端复用同一套执行逻辑：既走白名单校验，也能拿到结构化文本结果。
+pub(crate) struct ToolOutcome {
+    pub(crate) text: String,
+    pub(crate) summary: String,
 }
 
-async fn run_tool(
-    app: &AppHandle,
+/// 执行一个工具调用。
+///
+/// `app` 为 `None` 表示无界面模式（MCP stdio 子进程）：此时没有确认弹窗可发，
+/// 命令确认逻辑会在 [`run_command`] 内直接拒绝「询问」档的命令。
+pub(crate) async fn run_tool(
+    app: Option<&AppHandle>,
     state: &AgentState,
     cfg: &AgentConfig,
     call: &ToolCall,
@@ -1017,8 +1026,11 @@ async fn run_tool(
 }
 
 /// 执行白名单内的只读命令。先过白名单，再要用户确认，最后才 spawn。
+///
+/// `app` 为 `None`（MCP stdio 子进程）时没有界面可弹确认框：
+/// 「询问」档直接拒绝，「自动」档照常执行。
 async fn run_command(
-    app: &AppHandle,
+    app: Option<&AppHandle>,
     state: &AgentState,
     cfg: &AgentConfig,
     args: &Value,
@@ -1043,6 +1055,12 @@ async fn run_command(
     let (program, cmd_args) = tools::validate_command(program, &raw_args)?;
 
     if cfg.confirm_commands {
+        let Some(app) = app else {
+            return Err(
+                "本机命令权限为「询问」，无界面模式下无法逐条确认，已拒绝执行；请在桌面端把权限切换为「自动」。"
+                    .into(),
+            );
+        };
         let request_id = format!("cmd-{}", uuid::Uuid::new_v4().simple());
         let (tx, mut rx) = tokio::sync::oneshot::channel::<bool>();
         if let Ok(mut pending) = state.pending.lock() {

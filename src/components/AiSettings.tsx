@@ -95,6 +95,35 @@ export default function AiSettings({ config, onReload, onError, hidden }: Props)
   /** 从服务商拉回来的模型 ID 列表，切模型/改地址后清空，避免选到旧服务商的模型 */
   const [modelIds, setModelIds] = useState<string[]>([]);
   const [fetching, setFetching] = useState(false);
+  /** MCP 配置片段是否刚被复制，短暂把按钮文案切成「已复制」 */
+  const [copied, setCopied] = useState(false);
+
+  const mcp = config?.mcp;
+  const mcpConfig = mcp
+    ? JSON.stringify(
+        {
+          mcpServers: {
+            "qingqiuhu-linkforge": {
+              command: mcp.command,
+              args: mcp.args,
+            },
+          },
+        },
+        null,
+        2,
+      )
+    : "";
+
+  async function copyMcpConfig() {
+    if (!mcpConfig) return;
+    try {
+      await navigator.clipboard.writeText(mcpConfig);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    } catch {
+      onError(t("复制失败，请检查剪贴板权限。"));
+    }
+  }
 
   async function run(fn: () => Promise<unknown>) {
     setBusy(true);
@@ -493,6 +522,41 @@ export default function AiSettings({ config, onReload, onError, hidden }: Props)
           </span>
         </label>
       ))}
+
+      <div className="section-title" style={{ marginTop: 6 }}>
+{t("MCP 服务")}
+      </div>
+      <p className="ai-tip" style={{ textAlign: "left" }}>
+        {t("把本工具的内置只读诊断能力以 MCP 协议开放给其它 Agent：把下面的配置加入支持 MCP 的客户端（Claude Code、Cursor、Cline 等），客户端需要时以 stdio 子进程方式拉起本工具，用完即退出，不监听端口也不需要令牌。")}
+      </p>
+      {mcp && (
+        <>
+          <pre className="mcp-snippet">{mcpConfig}</pre>
+          <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+            <button className="btn" type="button" onClick={() => void copyMcpConfig()}>
+              {copied ? t("已复制") : t("复制配置")}
+            </button>
+            <span className="ai-tip" style={{ textAlign: "left" }}>
+              {tf("当前对外开放 {0} 个工具：", mcp.tools.length)}
+            </span>
+          </div>
+          <div className="mcp-tools">
+            {mcp.tools.map((name) => (
+              <span key={name} className="tag">
+                {name}
+              </span>
+            ))}
+          </div>
+          <p className="ai-tip" style={{ textAlign: "left" }}>
+            {config?.permission === "auto"
+              ? t("当前权限档位为「自动」：除内置诊断工具外，run_command 也在对外清单内，外部 Agent 可直接执行白名单内的只读命令。")
+              : t("当前权限档位为「询问」：stdio 子进程没有界面可逐条确认命令，因此 run_command 不对外开放，仅提供内置只读诊断工具；切换为「自动」后 run_command 才会出现在清单里。")}
+          </p>
+          <p className="ai-tip" style={{ textAlign: "left" }}>
+            {t("工具清单随执业身份与命令权限实时变化，修改后无需重启客户端，下一次调用按最新配置生效。")}
+          </p>
+        </>
+      )}
 
       <p className="ai-tip">
         {tf("API Key 保存在{0}，配置文件中不出现明文。", config?.vaultBackend ?? t("系统凭据管理器"))}

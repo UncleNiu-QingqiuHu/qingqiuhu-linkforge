@@ -735,6 +735,19 @@ export const EN: Record<string, string> = {
   "目录": "Directory",
   "离线": "Offline",
 
+  // ---------------------------------------------------------------- MCP 服务
+  "MCP 服务": "MCP Server",
+  "把本工具的内置只读诊断能力以 MCP 协议开放给其它 Agent：把下面的配置加入支持 MCP 的客户端（Claude Code、Cursor、Cline 等），客户端需要时以 stdio 子进程方式拉起本工具，用完即退出，不监听端口也不需要令牌。":
+    "Exposes this tool's built-in read-only diagnostics to other Agents via MCP: add the config below to an MCP-capable client (Claude Code, Cursor, Cline, etc.). The client launches this tool as a stdio child process on demand and it exits when done — no port is opened and no token is needed.",
+  "复制配置": "Copy config",
+  "当前对外开放 {0} 个工具：": "{0} tools currently exposed:",
+  "当前权限档位为「自动」：除内置诊断工具外，run_command 也在对外清单内，外部 Agent 可直接执行白名单内的只读命令。":
+    "Permission is \"Auto\": besides built-in diagnostics, run_command is also exposed so external Agents can run allowlisted read-only commands directly.",
+  "当前权限档位为「询问」：stdio 子进程没有界面可逐条确认命令，因此 run_command 不对外开放，仅提供内置只读诊断工具；切换为「自动」后 run_command 才会出现在清单里。":
+    "Permission is \"Ask\": a stdio child process has no UI to confirm each command, so run_command is not exposed — only built-in read-only diagnostics are available. Switch to \"Auto\" to include run_command.",
+  "工具清单随执业身份与命令权限实时变化，修改后无需重启客户端，下一次调用按最新配置生效。":
+    "The tool list follows the current persona and command permission live; no client restart is needed and the next call uses the latest config.",
+
   // ---------------------------------------------------------------- 数字签名
   "数字签名": "Digital Signature",
   "Authenticode 签名、RFC 3161 时间戳与批量验签":

@@ -5,6 +5,7 @@ pub mod codesign;
 pub mod commands;
 pub mod connections;
 pub mod insight;
+pub mod mcp_stdio;
 pub mod netinfo;
 pub mod paths;
 pub mod portscan;

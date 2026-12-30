@@ -8,6 +8,7 @@
 //! - [`prompt`]：角色与边界，系统提示词的唯一来源
 //! - [`chat`]：流式对话与工具调用协议
 //! - [`tools`]：工具定义与命令白名单（执行在应用层）
+//! - [`mcp`]：MCP 服务端协议层，把只读诊断工具开放给外部 Agent
 //! - [`context`]：按预算裁剪历史（长会话不撞上下文上限）
 //! - [`session`]：对话历史落盘（一个会话一个文件，不维护全局索引）
 //! - [`report`]：把会话导成可交付的 Markdown 报告
@@ -17,6 +18,7 @@
 pub mod chat;
 pub mod config;
 pub mod context;
+pub mod mcp;
 pub mod persona;
 pub mod prompt;
 pub mod report;
