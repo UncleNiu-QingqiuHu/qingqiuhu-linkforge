@@ -594,6 +594,83 @@ export const EN: Record<string, string> = {
   "接口地址（BaseURL）": "Base URL",
   "模型 ID": "Model ID",
   "名称、接口地址、模型 ID 都要填。": "Name, Base URL and Model ID are all required.",
+  "请先填写接口地址（BaseURL），再刷新模型列表。":
+    "Fill in the Base URL before refreshing the model list.",
+  "使用当前 BaseURL 与 API Key 拉取服务商最新模型列表":
+    "Fetch the latest model list from the provider using the current Base URL and API key",
+  "已获取 {0} 个模型，选择后填入": "{0} models fetched; pick one to fill in",
+  "配好 BaseURL 与 API Key 后点「刷新列表」可拉取最新模型 ID，也可手动填写。":
+    "Configure the Base URL and API key, then click Refresh list to fetch the latest model IDs, or enter one manually.",
+  "最大输出 Token（max_tokens）": "Max output tokens (max_tokens)",
+  "跟随模型": "Follow model",
+  "上下文窗口": "Context window",
+  "上下文窗口取值不合法，请重新选择。":
+    "Invalid context window value; please choose again.",
+  "决定历史对话可保留的长度：300k / 600k / 900k 按对应窗口裁剪；跟随模型时沿用默认保守预算。":
+    "Controls how much conversation history is kept: 300k / 600k / 900k trim to the matching window; Follow model keeps the default conservative budget.",
+  "调整侧栏宽度": "Resize sidebar",
+  "拖动调整侧栏宽度（双击复位）": "Drag to resize the sidebar (double-click to reset)",
+  "调整 AI 面板宽度": "Resize AI panel",
+  "拖动调整 AI 面板宽度（双击复位）": "Drag to resize the AI panel (double-click to reset)",
+  "请求不发送 max_tokens，由服务端按所选模型的上限决定输出长度。":
+    "max_tokens is omitted from requests, so the server decides the output limit for the selected model.",
+  "max_tokens 需在 1–{0} 之间，或勾选跟随模型。":
+    "max_tokens must be between 1 and {0}, or enable Follow model.",
+  "温度（temperature）": "Temperature",
+  "低": "Low",
+  "中": "Medium",
+  "高": "High",
+  "极致": "Max",
+  "输出更稳定、更可复现，适合要精确结论的诊断与配置类问题。":
+    "More stable and reproducible; suited to diagnostics and configuration questions needing precise conclusions.",
+  "稳定与灵活兼顾，日常问答的推荐档位。":
+    "Balances stability and flexibility; recommended for everyday Q&A.",
+  "表达更发散，适合需要多角度思路的开放问题。":
+    "More divergent; suited to open questions that benefit from multiple angles.",
+  "发散度最高，只建议在头脑风暴类场景使用。":
+    "Highest divergence; recommended only for brainstorming.",
+  "跟随提供商默认": "Use provider default",
+  "少量思考，响应更快。": "Light reasoning for faster responses.",
+  "思考深度与速度兼顾。": "Balances reasoning depth and speed.",
+  "更深入的推理，适合复杂诊断。": "Deeper reasoning for complex diagnostics.",
+  "最高思考强度，耗时与 Token 消耗更大。":
+    "Highest reasoning effort; slower and more token-consuming.",
+  "选择模型": "Choose model",
+  "切换模型 · 对下一次提问生效": "Switch model · applies to the next question",
+  "还没有配置模型，请到设置页添加。": "No models configured yet; add one in Settings.",
+  "选择思考强度": "Choose reasoning effort",
+  "思考强度 · 对下一次提问生效": "Reasoning effort · applies to the next question",
+  "切换模型（当前：{0}）": "Switch model (current: {0})",
+  "切换模型": "Switch model",
+  "未配置模型": "No model",
+  "切换思考强度": "Switch reasoning effort",
+  "思考 · {0}": "Thinking · {0}",
+  "默认": "Default",
+  "思考强度": "Reasoning effort",
+  "思考深度与速度兼顾，日常问答的推荐档位。":
+    "Balances reasoning depth and speed; recommended for everyday Q&A.",
+  "跟随模型配置": "Follow model setting",
+  "使用模型设置里的思考强度。":
+    "Use the reasoning effort configured for the model.",
+  "使用模型设置里的思考强度（当前：{0}）。":
+    "Use the reasoning effort configured for the model (current: {0}).",
+  "自动": "Auto",
+  "询问": "Ask",
+  "本机命令权限": "Local command permission",
+  "允许执行白名单内的只读命令，但每条命令执行前都要你确认。":
+    "Allows whitelisted read-only commands, confirming each one before it runs.",
+  "允许执行白名单内的只读命令，执行前不再逐条询问，风险自负。":
+    "Allows whitelisted read-only commands without asking each time; use at your own risk.",
+  "白名单内的只读命令直接执行，不再逐条询问，风险自负。":
+    "Runs whitelisted read-only commands directly without asking each time; use at your own risk.",
+  "选择执行权限": "Choose command permission",
+  "执行权限 · 对下一次提问生效": "Command permission · applies to the next question",
+  "切换执行权限": "Switch command permission",
+  "权限 · {0}": "Permission · {0}",
+  "调整输入框高度": "Resize input box",
+  "拖动调整输入框高度（双击复位）": "Drag to resize the input box (double-click to reset)",
+  "」的职责范围内：越界请求会被告知不在范围。内置诊断工具始终可用，本机命令按下方权限设定执行。":
+    ": out-of-scope requests are refused. Built-in diagnostic tools are always available; local commands follow the permission setting below.",
   "（留空则不修改）": " (leave blank to keep unchanged)",
   "API Key 保存在{0}，配置文件中不出现明文。":
     "API keys are stored in {0}; no plaintext keys appear in config files.",

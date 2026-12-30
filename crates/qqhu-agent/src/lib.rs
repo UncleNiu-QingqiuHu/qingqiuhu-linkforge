@@ -27,7 +27,7 @@ pub mod tools;
 
 pub use chat::{stream_completion, ChatMessage, ToolCall, TurnResult};
 pub use config::{AgentConfig, AgentStore, ModelConfig};
-pub use context::{trim_history, Trimmed, DEFAULT_BUDGET_CHARS};
+pub use context::{budget_chars, trim_history, Trimmed, DEFAULT_BUDGET_CHARS};
 pub use persona::Persona;
 pub use secrets::SecretStore;
 pub use report::{export as export_report, render as render_report, ReportContext};

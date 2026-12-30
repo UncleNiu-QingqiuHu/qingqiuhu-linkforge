@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import type { PointerEvent as ReactPointerEvent } from "react";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { t, tf } from "../lib/i18n";
 import {
@@ -19,6 +20,7 @@ import {
 import type {
   ChatTurn,
   ConfirmRequest,
+  ModelView,
   Persona,
   Session,
   SessionSummary,
@@ -44,7 +46,82 @@ interface Props {
   personas: Persona[];
   /** 切换身份：落盘并刷新配置 */
   onPersonaChange: (id: string) => void;
+  /** 已配置的模型列表：供对话框内快速切换 */
+  models: ModelView[];
+  /** 当前启用的模型 id */
+  activeModelId: string | null;
+  /** 切换模型：落盘并刷新配置 */
+  onModelChange: (id: string) => void;
+  /** 当前本机命令权限档位：auto（自动）/ ask（询问） */
+  permission: "auto" | "ask";
+  /** 切换权限档位：落盘并刷新配置 */
+  onPermissionChange: (mode: "auto" | "ask") => void;
   hidden: boolean;
+}
+
+/**
+ * 思考强度四档 + 跟随模型配置，取值与 OpenAI 兼容接口的 reasoning_effort 对齐。
+ * 选「跟随模型配置」时不传覆盖值，由后端使用模型配置里的思考强度（默认中）。
+ */
+const EFFORTS: Array<{ value: string; label: string; hint: string }> = [
+  { value: "", label: "跟随模型配置", hint: "使用模型设置里的思考强度。" },
+  { value: "low", label: "低", hint: "少量思考，响应更快。" },
+  { value: "medium", label: "中", hint: "思考深度与速度兼顾。" },
+  { value: "high", label: "高", hint: "更深入的推理，适合复杂诊断。" },
+  { value: "xhigh", label: "极致", hint: "最高思考强度，耗时与 Token 消耗更大。" },
+];
+
+/** 本机命令权限档位：两档都允许执行白名单命令，区别只在执行前是否逐条确认。 */
+const PERMISSIONS: Array<{
+  value: "ask" | "auto";
+  label: string;
+  hint: string;
+}> = [
+  {
+    value: "ask",
+    label: "询问",
+    hint: "允许执行白名单内的只读命令，每条命令执行前都要你确认。",
+  },
+  {
+    value: "auto",
+    label: "自动",
+    hint: "白名单内的只读命令直接执行，不再逐条询问，风险自负。",
+  },
+];
+
+const EFFORT_KEY = "qqhu.reasoningEffort";
+
+function readEffort(): string {
+  try {
+    const saved = localStorage.getItem(EFFORT_KEY);
+    return EFFORTS.some((e) => e.value === saved) ? (saved as string) : "";
+  } catch {
+    return "";
+  }
+}
+
+function effortLabel(value: string): string {
+  return EFFORTS.find((e) => e.value === value)?.label ?? "中";
+}
+
+/** 输入框默认高度加大，并允许上下拖动自由拉伸；高度记在本地，下次打开沿用。 */
+const COMPOSER_HEIGHT_KEY = "qqhu.composerHeight";
+const COMPOSER_DEFAULT_H = 148;
+const COMPOSER_MIN_H = 88;
+const COMPOSER_MAX_H = 480;
+
+function clampComposerHeight(value: number): number {
+  return Math.min(COMPOSER_MAX_H, Math.max(COMPOSER_MIN_H, Math.round(value)));
+}
+
+function readComposerHeight(): number {
+  try {
+    const raw = localStorage.getItem(COMPOSER_HEIGHT_KEY);
+    const n = raw ? Number(raw) : NaN;
+    return Number.isFinite(n) ? clampComposerHeight(n) : COMPOSER_DEFAULT_H;
+  } catch {
+    return COMPOSER_DEFAULT_H;
+  }
 }
 
 /** 按身份给示例问题：问什么，直接暴露这个身份能干什么。 */
@@ -110,6 +187,11 @@ export default function AiChat({
   persona,
   personas,
   onPersonaChange,
+  models,
+  activeModelId,
+  onModelChange,
+  permission,
+  onPermissionChange,
   hidden,
 }: Props) {
   const [messages, setMessages] = useState<Msg[]>([]);
@@ -141,29 +223,57 @@ export default function AiChat({
   const composerRef = useRef<HTMLDivElement | null>(null);
   /** 同步发送守卫：`busy` 是异步 state，快速连点或重复触发时会漏过 */
   const sendingRef = useRef(false);
-  /** 输入框左下角 + 号展开的身份菜单 */
-  const [roleMenu, setRoleMenu] = useState(false);
+  /** 输入框上方的浮层菜单：身份 / 模型 / 思考强度 / 权限，同一时间只开一个 */
+  const [menu, setMenu] = useState<null | "role" | "model" | "effort" | "permission">(null);
+  /** 思考强度：空串 = 跟随模型配置；其余为 low/medium/high/xhigh，记在本地 */
+  const [effort, setEffort] = useState<string>(readEffort);
+  /** 输入框高度（像素）：可拖动上边缘的把手自由拉伸 */
+  const [composerH, setComposerH] = useState<number>(readComposerHeight);
+  const activeModel = models.find((m) => m.id === activeModelId) ?? models[0] ?? null;
+  /** 模型配置的默认思考强度，对话未单独指定时按它展示 */
+  const modelEffort = activeModel?.reasoningEffort || "medium";
 
   useEffect(() => {
     if (!hidden) bodyRef.current?.scrollTo({ top: bodyRef.current.scrollHeight });
   }, [messages, hidden, confirm]);
 
-  // 输入框随内容自增高，上限由 CSS max-height 兜底；隐藏时 scrollHeight 为 0，跳过
   useEffect(() => {
-    const el = inputRef.current;
-    if (!el || hidden) return;
-    el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 132)}px`;
-  }, [draft, hidden]);
+    try {
+      localStorage.setItem(COMPOSER_HEIGHT_KEY, String(composerH));
+    } catch {
+      // 存储不可用只影响下次是否记住，不影响本次高度
+    }
+  }, [composerH]);
 
-  // 身份菜单：点击输入框之外或按 Esc 收起
+  /** 拖动输入框顶部的把手：向上拖变高、向下拖变矮；监听挂到 window，指针移出把手也跟手。 */
+  function startComposerResize(e: ReactPointerEvent<HTMLDivElement>) {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const startY = e.clientY;
+    const startH = composerH;
+    document.body.classList.add("row-resizing");
+    const onMove = (ev: PointerEvent) => {
+      setComposerH(clampComposerHeight(startH + (startY - ev.clientY)));
+    };
+    const onUp = () => {
+      document.body.classList.remove("row-resizing");
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+  }
+
+  // 浮层菜单：点击输入区之外或按 Esc 收起
   useEffect(() => {
-    if (!roleMenu) return;
+    if (!menu) return;
     const onDown = (e: MouseEvent) => {
-      if (!composerRef.current?.contains(e.target as Node)) setRoleMenu(false);
+      if (!composerRef.current?.contains(e.target as Node)) setMenu(null);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setRoleMenu(false);
+      if (e.key === "Escape") setMenu(null);
     };
     document.addEventListener("mousedown", onDown);
     document.addEventListener("keydown", onKey);
@@ -171,11 +281,11 @@ export default function AiChat({
       document.removeEventListener("mousedown", onDown);
       document.removeEventListener("keydown", onKey);
     };
-  }, [roleMenu]);
+  }, [menu]);
 
-  // 开始生成时身份不可切换，菜单同步收起，避免停在点不动的选项上
+  // 开始生成时身份、模型、思考强度都不可切换，菜单同步收起，避免停在点不动的选项上
   useEffect(() => {
-    if (busy) setRoleMenu(false);
+    if (busy) setMenu(null);
   }, [busy]);
 
   // 页面重载后，上一次请求可能还挂在后端（例如正等命令确认）。
@@ -368,7 +478,11 @@ export default function AiChat({
 
     let finalText = "";
     try {
-      const reply = await agentChat([...history, { role: "user", content: body }], contextLabel);
+      const reply = await agentChat(
+        [...history, { role: "user", content: body }],
+        contextLabel,
+        effort || undefined,
+      );
       finalText = reply.content || streamText.current || t("（模型没有返回内容）");
       setMessages((prev) =>
         prev.map((m) => (m.id === agentId ? { ...m, text: finalText, streaming: false } : m)),
@@ -602,8 +716,21 @@ export default function AiChat({
       {error && <div className="alert error" style={{ margin: "0 12px 8px" }}>{error}</div>}
 
       <div className="ai-foot">
-        <div className={`composer${roleMenu ? " open" : ""}`} ref={composerRef}>
-          {roleMenu && personas.length > 0 && (
+        <div
+          className="composer-resize"
+          role="separator"
+          aria-orientation="horizontal"
+          aria-label={t("调整输入框高度")}
+          title={t("拖动调整输入框高度（双击复位）")}
+          onPointerDown={startComposerResize}
+          onDoubleClick={() => setComposerH(COMPOSER_DEFAULT_H)}
+        />
+        <div
+          className={`composer${menu ? " open" : ""}`}
+          ref={composerRef}
+          style={{ height: composerH }}
+        >
+          {menu === "role" && personas.length > 0 && (
             <div className="role-menu" role="menu" aria-label={t("选择执业身份")}>
               <div className="role-menu-head">{t("切换身份 · 对下一次提问生效")}</div>
               {personas.map((p) => {
@@ -617,7 +744,7 @@ export default function AiChat({
                     className={`role-option${on ? " active" : ""}${p.id === "whitehat" ? " hat" : ""}`}
                     disabled={busy}
                     onClick={() => {
-                      setRoleMenu(false);
+                      setMenu(null);
                       if (!on) onPersonaChange(p.id);
                     }}
                   >
@@ -625,6 +752,118 @@ export default function AiChat({
                     <span className="role-option-main">
                       <span className="role-option-label">{t(p.label)}</span>
                       <span className="role-option-summary">{t(p.summary)}</span>
+                    </span>
+                    {on && <CheckIcon />}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {menu === "model" && (
+            <div className="role-menu" role="menu" aria-label={t("选择模型")}>
+              <div className="role-menu-head">{t("切换模型 · 对下一次提问生效")}</div>
+              <div className="menu-scroll">
+                {models.length === 0 ? (
+                  <div className="menu-empty">{t("还没有配置模型，请到设置页添加。")}</div>
+                ) : (
+                  models.map((m) => {
+                    const on = m.id === activeModelId;
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={on}
+                        className={`role-option${on ? " active" : ""}`}
+                        disabled={busy}
+                        onClick={() => {
+                          setMenu(null);
+                          if (!on) onModelChange(m.id);
+                        }}
+                      >
+                        <span className="role-option-main">
+                          <span className="role-option-label">
+                            {m.name}
+                            {!m.hasKey && (
+                              <span className="tag warn" style={{ marginLeft: 6 }}>
+                                {t("无 Key")}
+                              </span>
+                            )}
+                          </span>
+                          <span className="role-option-summary mono">{m.model}</span>
+                        </span>
+                        {on && <CheckIcon />}
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          )}
+
+          {menu === "effort" && (
+            <div className="role-menu" role="menu" aria-label={t("选择思考强度")}>
+              <div className="role-menu-head">{t("思考强度 · 对下一次提问生效")}</div>
+              {EFFORTS.map((item) => {
+                const on = item.value === effort;
+                return (
+                  <button
+                    key={item.value || "default"}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={on}
+                    className={`role-option${on ? " active" : ""}`}
+                    disabled={busy}
+                    onClick={() => {
+                      setEffort(item.value);
+                      try {
+                        localStorage.setItem(EFFORT_KEY, item.value);
+                      } catch {
+                        // 存储不可用只影响下次是否记住，不影响本次生效
+                      }
+                      setMenu(null);
+                    }}
+                  >
+                    <span className="role-option-main">
+                      <span className="role-option-label">{t(item.label)}</span>
+                      <span className="role-option-summary">
+                        {item.value === ""
+                          ? tf(
+                              "使用模型设置里的思考强度（当前：{0}）。",
+                              t(effortLabel(modelEffort)),
+                            )
+                          : t(item.hint)}
+                      </span>
+                    </span>
+                    {on && <CheckIcon />}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {menu === "permission" && (
+            <div className="role-menu" role="menu" aria-label={t("选择执行权限")}>
+              <div className="role-menu-head">{t("执行权限 · 对下一次提问生效")}</div>
+              {PERMISSIONS.map((item) => {
+                const on = item.value === permission;
+                return (
+                  <button
+                    key={item.value}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={on}
+                    className={`role-option${on ? " active" : ""}`}
+                    disabled={busy}
+                    onClick={() => {
+                      setMenu(null);
+                      if (!on) onPermissionChange(item.value);
+                    }}
+                  >
+                    <span className="role-option-main">
+                      <span className="role-option-label">{t(item.label)}</span>
+                      <span className="role-option-summary">{t(item.hint)}</span>
                     </span>
                     {on && <CheckIcon />}
                   </button>
@@ -654,9 +893,9 @@ export default function AiChat({
               title={personas.length > 0 ? t("切换身份（网络工程师 / 运维工程师 / 白帽子安全工程师）") : t("暂无可用身份")}
               aria-label={t("切换身份")}
               aria-haspopup="menu"
-              aria-expanded={roleMenu}
+              aria-expanded={menu === "role"}
               disabled={busy || personas.length === 0}
-              onClick={() => setRoleMenu((v) => !v)}
+              onClick={() => setMenu((v) => (v === "role" ? null : "role"))}
             >
               <PlusIcon size={15} />
             </button>
@@ -667,6 +906,51 @@ export default function AiChat({
               <PersonaAvatar id={persona?.id ?? "network"} label={t(persona?.label ?? "网络工程师")} />
               <span className="role-chip-label">{t(persona?.label ?? "网络工程师")}</span>
             </span>
+            <button
+              className="role-chip picker-chip"
+              type="button"
+              title={activeModel ? tf("切换模型（当前：{0}）", activeModel.model) : t("切换模型")}
+              aria-label={t("选择模型")}
+              aria-haspopup="menu"
+              aria-expanded={menu === "model"}
+              disabled={busy}
+              onClick={() => setMenu((v) => (v === "model" ? null : "model"))}
+            >
+              <span className="role-chip-label">
+                {activeModel ? activeModel.name : t("未配置模型")}
+              </span>
+              <span className="chip-caret">{menu === "model" ? "▲" : "▼"}</span>
+            </button>
+            <button
+              className="role-chip picker-chip"
+              type="button"
+              title={t("切换思考强度")}
+              aria-label={t("选择思考强度")}
+              aria-haspopup="menu"
+              aria-expanded={menu === "effort"}
+              disabled={busy}
+              onClick={() => setMenu((v) => (v === "effort" ? null : "effort"))}
+            >
+              <span className="role-chip-label">
+                {tf("思考 · {0}", t(effortLabel(effort || modelEffort)))}
+              </span>
+              <span className="chip-caret">{menu === "effort" ? "▲" : "▼"}</span>
+            </button>
+            <button
+              className="role-chip picker-chip"
+              type="button"
+              title={t("切换执行权限")}
+              aria-label={t("选择执行权限")}
+              aria-haspopup="menu"
+              aria-expanded={menu === "permission"}
+              disabled={busy}
+              onClick={() => setMenu((v) => (v === "permission" ? null : "permission"))}
+            >
+              <span className="role-chip-label">
+                {tf("权限 · {0}", t(permission === "auto" ? "自动" : "询问"))}
+              </span>
+              <span className="chip-caret">{menu === "permission" ? "▲" : "▼"}</span>
+            </button>
 
             {busy ? (
               <button

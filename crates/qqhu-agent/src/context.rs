@@ -22,6 +22,27 @@ use crate::chat::ChatMessage;
 /// 历史部分的默认字符预算。
 pub const DEFAULT_BUDGET_CHARS: usize = 24_000;
 
+/// 换算预算时，输出长度未设置（跟随模型）按这个 token 数预留。
+const DEFAULT_OUTPUT_RESERVE: u32 = 4_096;
+/// 系统提示词、工具定义与协议包装的预留 token 数。
+const SYSTEM_RESERVE_TOKENS: u32 = 4_096;
+
+/// 按模型上下文窗口（token）换算历史消息的字符预算。
+///
+/// 约定 1 token ≈ 1 字符（按中文最坏情况估），再扣掉输出上限与系统提示词/工具定义的空间；
+/// `context_window` 为空（跟随模型）时沿用保守默认值，保证老配置行为不变。
+pub fn budget_chars(context_window: Option<u32>, max_tokens: Option<u32>) -> usize {
+    let Some(ctx) = context_window else {
+        return DEFAULT_BUDGET_CHARS;
+    };
+    let reserve = max_tokens
+        .unwrap_or(DEFAULT_OUTPUT_RESERVE)
+        .saturating_add(SYSTEM_RESERVE_TOKENS);
+    (ctx as usize)
+        .saturating_sub(reserve as usize)
+        .max(DEFAULT_BUDGET_CHARS)
+}
+
 /// 单条消息最多占预算的比例分母（1/3）。
 const SINGLE_SHARE: usize = 3;
 
@@ -291,5 +312,23 @@ mod tests {
         // 能 parse 回 String 就说明没有切在非法边界上
         assert!(clamped.chars().count() > 0);
         assert!(clamped.contains("此处省略"));
+    }
+
+    #[test]
+    fn budget_scales_with_context_window() {
+        // 跟随模型：沿用保守默认值
+        assert_eq!(budget_chars(None, None), DEFAULT_BUDGET_CHARS);
+        assert_eq!(budget_chars(None, Some(32_768)), DEFAULT_BUDGET_CHARS);
+        // 300k / 600k / 900k 逐档放大，且扣除了输出与系统预留
+        let b300 = budget_chars(Some(300_000), Some(4_096));
+        let b600 = budget_chars(Some(600_000), Some(4_096));
+        let b900 = budget_chars(Some(900_000), Some(4_096));
+        assert_eq!(b300, 300_000 - 4_096 - 4_096);
+        assert!(b300 < b600 && b600 < b900);
+        assert_eq!(b900 - b600, 300_000);
+        // 自定义输出上限会相应压缩历史预算
+        assert!(budget_chars(Some(300_000), Some(32_768)) < b300);
+        // 极端小窗口也不低于默认预算，避免裁剪过狠
+        assert_eq!(budget_chars(Some(8_000), Some(32_768)), DEFAULT_BUDGET_CHARS);
     }
 }

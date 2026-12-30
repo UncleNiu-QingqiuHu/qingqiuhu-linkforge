@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { ReactNode } from "react";
+import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import AiPanel from "./components/AiPanel";
 import Sidebar from "./components/Sidebar";
 import { appInfo, isTauri } from "./lib/api";
@@ -91,12 +91,41 @@ const VIEWS: Record<string, ModuleView> = {
   },
 };
 
+/** 可拖动布局的宽度范围与本地存储键：用户拖完记在本地，下次启动沿用。 */
+const SIDEBAR_DEFAULT = 236;
+const SIDEBAR_MIN = 180;
+const SIDEBAR_MAX = 420;
+const AI_DEFAULT = 480;
+const AI_MIN = 320;
+const AI_MAX = 760;
+const SIDEBAR_WIDTH_KEY = "qqhu.sidebarWidth";
+const AI_WIDTH_KEY = "qqhu.aiWidth.v2";
+
+function clampWidth(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, Math.round(value)));
+}
+
+function readWidth(key: string, fallback: number, min: number, max: number): number {
+  try {
+    const raw = localStorage.getItem(key);
+    const n = raw ? Number(raw) : NaN;
+    return Number.isFinite(n) ? clampWidth(n, min, max) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 export default function App() {
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [fatal, setFatal] = useState("");
   const [active, setActive] = useState("network");
   // 右侧 AI 面板默认收起，需要时点右上角按钮展开
   const [aiOpen, setAiOpen] = useState(false);
+  const [sidebarW, setSidebarW] = useState(() =>
+    readWidth(SIDEBAR_WIDTH_KEY, SIDEBAR_DEFAULT, SIDEBAR_MIN, SIDEBAR_MAX),
+  );
+  const [aiW, setAiW] = useState(() => readWidth(AI_WIDTH_KEY, AI_DEFAULT, AI_MIN, AI_MAX));
+  const [dragging, setDragging] = useState<null | "sidebar" | "ai">(null);
   const [theme, setTheme] = useState<Theme>(() => loadTheme());
   // 订阅语言：切换语言时整棵树重渲染，所有 t() 重新取词
   const lang = useLang();
@@ -105,6 +134,55 @@ export default function App() {
   useEffect(() => {
     applyTheme(theme);
   }, [theme]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SIDEBAR_WIDTH_KEY, String(sidebarW));
+    } catch {
+      // 存储不可用只影响下次是否记住，不影响本次宽度
+    }
+  }, [sidebarW]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(AI_WIDTH_KEY, String(aiW));
+    } catch {
+      // 同上
+    }
+  }, [aiW]);
+
+  /**
+   * 拖动分隔条调整列宽：侧栏向右拖变宽，AI 面板向左拖变宽；
+   * 移动与抬起挂到 window 上，指针移出分隔条也不会丢事件。
+   */
+  function startResize(kind: "sidebar" | "ai", e: ReactPointerEvent<HTMLDivElement>) {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const startX = e.clientX;
+    const startW = kind === "sidebar" ? sidebarW : aiW;
+    setDragging(kind);
+    document.body.classList.add("col-resizing");
+    const onMove = (ev: PointerEvent) => {
+      const delta = ev.clientX - startX;
+      if (kind === "sidebar") {
+        setSidebarW(clampWidth(startW + delta, SIDEBAR_MIN, SIDEBAR_MAX));
+      } else {
+        // 给中间主区至少留 420px，窄窗口下拖动不会把主区挤没
+        const viewportMax = Math.max(AI_MIN, window.innerWidth - sidebarW - 420);
+        setAiW(clampWidth(startW - delta, AI_MIN, Math.min(AI_MAX, viewportMax)));
+      }
+    };
+    const onUp = () => {
+      setDragging(null);
+      document.body.classList.remove("col-resizing");
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+  }
 
   useEffect(() => {
     appInfo()
@@ -164,9 +242,24 @@ export default function App() {
     return "";
   })();
 
+  // 列宽通过 CSS 变量下发，拖动时只改内联样式，不重算其它布局
+  const layoutStyle = {
+    "--sidebar-w": `${sidebarW}px`,
+    "--ai-w": `${aiW}px`,
+  } as CSSProperties;
+
   return (
-    <div className={`app${aiOpen ? "" : " ai-collapsed"}`}>
+    <div className={`app${aiOpen ? "" : " ai-collapsed"}`} style={layoutStyle}>
       <Sidebar info={info} modules={modules} active={active} onSelect={setActive} />
+      <div
+        className={`resizer resizer-sidebar${dragging === "sidebar" ? " dragging" : ""}`}
+        role="separator"
+        aria-orientation="vertical"
+        aria-label={t("调整侧栏宽度")}
+        title={t("拖动调整侧栏宽度（双击复位）")}
+        onPointerDown={(e) => startResize("sidebar", e)}
+        onDoubleClick={() => setSidebarW(SIDEBAR_DEFAULT)}
+      />
 
       <main className="main">
         <header className="topbar">
@@ -214,6 +307,18 @@ export default function App() {
         </header>
         <div className="content">{view.render()}</div>
       </main>
+
+      {aiOpen && (
+        <div
+          className={`resizer resizer-ai${dragging === "ai" ? " dragging" : ""}`}
+          role="separator"
+          aria-orientation="vertical"
+          aria-label={t("调整 AI 面板宽度")}
+          title={t("拖动调整 AI 面板宽度（双击复位）")}
+          onPointerDown={(e) => startResize("ai", e)}
+          onDoubleClick={() => setAiW(AI_DEFAULT)}
+        />
+      )}
 
       <AiPanel collapsed={!aiOpen} onToggle={() => setAiOpen((v) => !v)} contextLabel={activeLabel} />
     </div>

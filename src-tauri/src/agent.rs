@@ -8,8 +8,10 @@
 
 use crate::paths;
 use chrono::Utc;
-use qqhu_agent::chat::{ChatMessage, ToolCall};
-use qqhu_agent::config::{AgentConfig, AgentStore, ModelConfig};
+use qqhu_agent::chat::{fetch_models, ChatMessage, ToolCall};
+use qqhu_agent::config::{
+    normalize_base_url, AgentConfig, AgentStore, ModelConfig, PermissionMode,
+};
 use qqhu_agent::persona::Persona;
 use qqhu_agent::prompt::{self, PromptCtx};
 use qqhu_agent::session::{self, Session, SessionStore, SessionSummary, StoredMessage};
@@ -75,6 +77,8 @@ pub struct AgentConfigView {
     pub active_model: Option<String>,
     pub allow_commands: bool,
     pub confirm_commands: bool,
+    /// 本机命令权限档位：auto（自动）/ ask（询问）
+    pub permission: String,
     /// 当前执业身份 id
     pub persona: String,
     /// 可选身份及说明，界面直接渲染，不在前端硬编码
@@ -118,6 +122,7 @@ fn config_view(cfg: &AgentConfig) -> AgentConfigView {
         active_model: cfg.active_model.clone(),
         allow_commands: cfg.allow_commands,
         confirm_commands: cfg.confirm_commands,
+        permission: cfg.permission_mode().as_str().to_string(),
         persona: cfg.persona.id().to_string(),
         personas: Persona::ALL
             .iter()
@@ -179,6 +184,39 @@ pub fn agent_delete_model(id: String) -> Result<AgentConfigView, String> {
     Ok(config_view(&cfg))
 }
 
+/// 拉取服务商可用模型列表。
+///
+/// 编辑已有模型时 `model_id` 用来取回已保存的 Key 与 BaseURL；
+/// 新增模型还没保存时由前端直接传 `base_url` 与 `api_key`。
+#[tauri::command]
+pub async fn agent_fetch_models(
+    base_url: Option<String>,
+    model_id: Option<String>,
+    api_key: Option<String>,
+) -> Result<Vec<String>, String> {
+    let saved = model_id
+        .as_deref()
+        .filter(|id| !id.trim().is_empty())
+        .and_then(|id| store().load().models.into_iter().find(|m| m.id == id));
+    let base = base_url
+        .filter(|s| !s.trim().is_empty())
+        .or_else(|| saved.as_ref().map(|m| m.base_url.clone()))
+        .ok_or_else(|| "请先填写接口地址（BaseURL）。".to_string())?;
+    let base = normalize_base_url(&base)?;
+    let key = api_key
+        .map(|k| k.trim().to_string())
+        .filter(|k| !k.is_empty())
+        .or_else(|| {
+            saved
+                .as_ref()
+                .and_then(|m| secret_store().get(&secrets::model_key(&m.id)).ok().flatten())
+        })
+        .unwrap_or_default();
+    fetch_models(&secrets::http_client(), &base, &key)
+        .await
+        .map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 pub fn agent_set_key(id: String, key: String) -> Result<(), String> {
     let key = key.trim();
@@ -198,6 +236,18 @@ pub fn agent_set_active_model(id: String) -> Result<AgentConfigView, String> {
         return Err(format!("找不到模型 {id}"));
     }
     cfg.active_model = Some(id);
+    st.save(&cfg)?;
+    Ok(config_view(&cfg))
+}
+
+/// 切换本机命令权限档位：auto = 允许执行且不逐条询问；ask = 允许执行但每条命令执行前询问。
+#[tauri::command]
+pub fn agent_set_permission(mode: String) -> Result<AgentConfigView, String> {
+    let mode = PermissionMode::parse(&mode)
+        .ok_or_else(|| "权限档位仅支持 auto（自动）或 ask（询问）。".to_string())?;
+    let st = store();
+    let mut cfg = st.load();
+    cfg.set_permission_mode(mode);
     st.save(&cfg)?;
     Ok(config_view(&cfg))
 }
@@ -392,12 +442,13 @@ pub async fn agent_chat(
     state: tauri::State<'_, AgentState>,
     messages: Vec<ChatMessage>,
     module: Option<String>,
+    reasoning_effort: Option<String>,
 ) -> Result<ChatReply, String> {
     if state.busy.swap(true, Ordering::SeqCst) {
         return Err("上一条消息还在处理中。".into());
     }
     state.reset();
-    let result = run_chat(&app, &state, messages, module).await;
+    let result = run_chat(&app, &state, messages, module, reasoning_effort).await;
     state.busy.store(false, Ordering::SeqCst);
     result.map_err(|e| e.to_string())
 }
@@ -407,6 +458,7 @@ async fn run_chat(
     state: &AgentState,
     history: Vec<ChatMessage>,
     module: Option<String>,
+    reasoning_effort: Option<String>,
 ) -> Result<ChatReply, AgentError> {
     let st = store();
     let cfg = st.load();
@@ -437,7 +489,10 @@ async fn run_chat(
         .into_iter()
         .filter(|m| m.role != "system")
         .collect();
-    let trimmed = qqhu_agent::trim_history(&filtered, qqhu_agent::DEFAULT_BUDGET_CHARS);
+    let trimmed = qqhu_agent::trim_history(
+        &filtered,
+        qqhu_agent::budget_chars(model.context_window, model.max_tokens),
+    );
     if trimmed.dropped > 0 {
         system.push_str(&format!(
             "\n\n【上下文提示】本次请求只携带了最近的部分对话，\
@@ -467,6 +522,7 @@ async fn run_chat(
                 &key,
                 &msgs,
                 &tool_defs,
+                reasoning_effort.as_deref(),
                 &state.cancel,
                 &cb,
             )

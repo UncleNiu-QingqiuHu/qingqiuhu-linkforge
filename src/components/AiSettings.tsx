@@ -1,9 +1,10 @@
 import { useState } from "react";
 import {
   agentDeleteModel,
+  agentFetchModels,
   agentSaveModel,
   agentSetActiveModel,
-  agentSetOptions,
+  agentSetPermission,
   agentSetPersona,
 } from "../lib/agent";
 import type { AgentConfigView, ModelView } from "../lib/agent";
@@ -21,20 +22,56 @@ interface Draft {
   name: string;
   baseUrl: string;
   model: string;
-  maxTokens: number;
-  temperature: number;
+  /** null 表示跟随模型：请求不带 max_tokens，由服务端按模型能力决定 */
+  maxTokens: number | null;
+  /** 上下文窗口（token）。null 表示跟随模型 */
+  contextWindow: number | null;
+  /** 思考强度：low / medium / high / xhigh，默认中 */
+  reasoningEffort: string;
   key: string;
 }
+
+const DEFAULT_MAX_TOKENS = 4096;
+const MAX_TOKENS_LIMIT = 32768;
+
+/** 上下文窗口档位：300k / 600k / 900k，新模型默认 600k，也可选跟随模型。 */
+const CONTEXT_PRESETS: number[] = [300_000, 600_000, 900_000];
+const DEFAULT_CONTEXT_WINDOW = 600_000;
+const CONTEXT_WINDOW_MIN = 8_000;
+const CONTEXT_WINDOW_MAX = 4_000_000;
 
 const EMPTY: Draft = {
   id: "",
   name: "",
   baseUrl: "",
   model: "",
-  maxTokens: 4096,
-  temperature: 0.3,
+  maxTokens: null,
+  contextWindow: DEFAULT_CONTEXT_WINDOW,
+  reasoningEffort: "medium",
   key: "",
 };
+
+/** 思考强度四档：低 / 中 / 高 / 极致，取值与 OpenAI 兼容接口的 reasoning_effort 对齐。 */
+const EFFORT_LEVELS: Array<{ label: string; value: string; hint: string }> = [
+  { label: "低", value: "low", hint: "少量思考，响应更快。" },
+  { label: "中", value: "medium", hint: "思考深度与速度兼顾，日常问答的推荐档位。" },
+  { label: "高", value: "high", hint: "更深入的推理，适合复杂诊断。" },
+  { label: "极致", value: "xhigh", hint: "最高思考强度，耗时与 Token 消耗更大。" },
+];
+
+/** 权限档位描述：两档都允许执行白名单命令，区别只在是否逐条确认。 */
+const PERMISSIONS: Array<{ value: "ask" | "auto"; label: string; hint: string }> = [
+  {
+    value: "ask",
+    label: "询问",
+    hint: "允许执行白名单内的只读命令，但每条命令执行前都要你确认。",
+  },
+  {
+    value: "auto",
+    label: "自动",
+    hint: "允许执行白名单内的只读命令，执行前不再逐条询问，风险自负。",
+  },
+];
 
 /** 常见服务商的 BaseURL 快捷填充，减少填错地址。 */
 const PRESETS: Array<{ label: string; baseUrl: string; model: string }> = [
@@ -55,6 +92,9 @@ function presetLabel(baseUrl: string): string {
 export default function AiSettings({ config, onReload, onError, hidden }: Props) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState(false);
+  /** 从服务商拉回来的模型 ID 列表，切模型/改地址后清空，避免选到旧服务商的模型 */
+  const [modelIds, setModelIds] = useState<string[]>([]);
+  const [fetching, setFetching] = useState(false);
 
   async function run(fn: () => Promise<unknown>) {
     setBusy(true);
@@ -69,21 +109,61 @@ export default function AiSettings({ config, onReload, onError, hidden }: Props)
   }
 
   function edit(m: ModelView) {
+    setModelIds([]);
     setDraft({
       id: m.id,
       name: m.name,
       baseUrl: m.baseUrl,
       model: m.model,
       maxTokens: m.maxTokens,
-      temperature: m.temperature,
+      contextWindow: m.contextWindow,
+      reasoningEffort: m.reasoningEffort || "medium",
       key: "",
     });
+  }
+
+  async function refreshModels() {
+    if (!draft || fetching) return;
+    if (!draft.baseUrl.trim()) {
+      onError(t("请先填写接口地址（BaseURL），再刷新模型列表。"));
+      return;
+    }
+    setFetching(true);
+    try {
+      const ids = await agentFetchModels({
+        baseUrl: draft.baseUrl.trim(),
+        // 编辑已有模型且没重填 Key 时，由后端按 id 取回已保存的 Key
+        modelId: draft.id || undefined,
+        apiKey: draft.key.trim() || undefined,
+      });
+      setModelIds(ids);
+      // 模型 ID 还空着时直接填入列表第一项，少点一次
+      setDraft((d) => (d && !d.model.trim() && ids[0] ? { ...d, model: ids[0] } : d));
+    } catch (e) {
+      onError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setFetching(false);
+    }
   }
 
   async function save() {
     if (!draft) return;
     if (!draft.name.trim() || !draft.baseUrl.trim() || !draft.model.trim()) {
       onError(t("名称、接口地址、模型 ID 都要填。"));
+      return;
+    }
+    if (
+      draft.maxTokens !== null &&
+      (draft.maxTokens < 1 || draft.maxTokens > MAX_TOKENS_LIMIT)
+    ) {
+      onError(tf("max_tokens 需在 1–{0} 之间，或勾选跟随模型。", MAX_TOKENS_LIMIT));
+      return;
+    }
+    if (
+      draft.contextWindow !== null &&
+      (draft.contextWindow < CONTEXT_WINDOW_MIN || draft.contextWindow > CONTEXT_WINDOW_MAX)
+    ) {
+      onError(t("上下文窗口取值不合法，请重新选择。"));
       return;
     }
     await run(() =>
@@ -94,12 +174,14 @@ export default function AiSettings({ config, onReload, onError, hidden }: Props)
           baseUrl: draft.baseUrl.trim(),
           model: draft.model.trim(),
           maxTokens: draft.maxTokens,
-          temperature: draft.temperature,
+          contextWindow: draft.contextWindow,
+          reasoningEffort: draft.reasoningEffort,
         },
         draft.key.trim() || undefined,
       ),
     );
     setDraft(null);
+    setModelIds([]);
   }
 
   const models = config?.models ?? [];
@@ -153,7 +235,14 @@ export default function AiSettings({ config, onReload, onError, hidden }: Props)
       ))}
 
       {draft === null ? (
-        <button className="btn" type="button" onClick={() => setDraft({ ...EMPTY })}>
+        <button
+          className="btn"
+          type="button"
+          onClick={() => {
+            setModelIds([]);
+            setDraft({ ...EMPTY });
+          }}
+        >
 {t("添加模型")}
         </button>
       ) : (
@@ -166,6 +255,7 @@ export default function AiSettings({ config, onReload, onError, hidden }: Props)
               onChange={(e) => {
                 const label = e.target.value;
                 const p = PRESETS.find((x) => x.label === label);
+                setModelIds([]);
                 setDraft((d) => {
                   if (!d) return d;
                   if (!p) {
@@ -205,36 +295,120 @@ export default function AiSettings({ config, onReload, onError, hidden }: Props)
               placeholder="https://api.deepseek.com/v1"
             />
           </label>
-          <label className="field">
+          <div className="field">
             <span>{t("模型 ID")}</span>
-            <input
-              className="input mono"
-              value={draft.model}
-              onChange={(e) => setDraft({ ...draft, model: e.target.value })}
-              placeholder="deepseek-chat"
-            />
-          </label>
-          <div style={{ display: "flex", gap: 8 }}>
-            <label className="field" style={{ flex: 1 }}>
-              <span>max_tokens</span>
+            <div style={{ display: "flex", gap: 6 }}>
+              <input
+                className="input mono"
+                style={{ flex: 1, minWidth: 0 }}
+                value={draft.model}
+                onChange={(e) => setDraft({ ...draft, model: e.target.value })}
+                placeholder="deepseek-chat"
+              />
+              <button
+                className="btn"
+                type="button"
+                disabled={fetching || busy}
+                title={t("使用当前 BaseURL 与 API Key 拉取服务商最新模型列表")}
+                onClick={() => void refreshModels()}
+              >
+                {fetching ? t("刷新中…") : t("刷新列表")}
+              </button>
+            </div>
+            {modelIds.length > 0 ? (
+              <select
+                className="select"
+                value={modelIds.includes(draft.model) ? draft.model : ""}
+                onChange={(e) => {
+                  if (e.target.value) setDraft({ ...draft, model: e.target.value });
+                }}
+              >
+                <option value="">
+                  {tf("已获取 {0} 个模型，选择后填入", modelIds.length)}
+                </option>
+                {modelIds.map((id) => (
+                  <option key={id} value={id}>
+                    {id}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <span className="ai-tip" style={{ textAlign: "left" }}>
+                {t("配好 BaseURL 与 API Key 后点「刷新列表」可拉取最新模型 ID，也可手动填写。")}
+              </span>
+            )}
+          </div>
+          <div className="field">
+            <span>{t("最大输出 Token（max_tokens）")}</span>
+            <label className="check" style={{ alignItems: "flex-start" }}>
+              <input
+                type="checkbox"
+                checked={draft.maxTokens === null}
+                onChange={(e) =>
+                  setDraft({
+                    ...draft,
+                    maxTokens: e.target.checked ? null : DEFAULT_MAX_TOKENS,
+                  })
+                }
+              />
+              <span>
+                {t("跟随模型")}
+                <span className="ai-tip">
+                  {t("请求不发送 max_tokens，由服务端按所选模型的上限决定输出长度。")}
+                </span>
+              </span>
+            </label>
+            {draft.maxTokens !== null && (
               <input
                 className="input mono"
                 value={draft.maxTokens}
-                onChange={(e) =>
-                  setDraft({ ...draft, maxTokens: Number(e.target.value) || 4096 })
-                }
+                inputMode="numeric"
+                onChange={(e) => {
+                  const raw = e.target.value.replace(/[^0-9]/g, "");
+                  setDraft({ ...draft, maxTokens: raw === "" ? 0 : Number(raw) });
+                }}
               />
-            </label>
-            <label className="field" style={{ flex: 1 }}>
-              <span>temperature</span>
-              <input
-                className="input mono"
-                value={draft.temperature}
-                onChange={(e) =>
-                  setDraft({ ...draft, temperature: Number(e.target.value) || 0 })
-                }
-              />
-            </label>
+            )}
+          </div>
+          <div className="field">
+            <span>{t("上下文窗口")}</span>
+            <select
+              className="select"
+              value={draft.contextWindow === null ? "" : String(draft.contextWindow)}
+              onChange={(e) =>
+                setDraft({
+                  ...draft,
+                  contextWindow: e.target.value === "" ? null : Number(e.target.value),
+                })
+              }
+            >
+              <option value="">{t("跟随模型")}</option>
+              {CONTEXT_PRESETS.map((n) => (
+                <option key={n} value={n}>{`${n / 1000}k`}</option>
+              ))}
+            </select>
+            <span className="ai-tip" style={{ textAlign: "left" }}>
+              {t("决定历史对话可保留的长度：300k / 600k / 900k 按对应窗口裁剪；跟随模型时沿用默认保守预算。")}
+            </span>
+          </div>
+          <div className="field">
+            <span>{t("思考强度")}</span>
+            <select
+              className="select"
+              value={draft.reasoningEffort}
+              onChange={(e) => setDraft({ ...draft, reasoningEffort: e.target.value })}
+            >
+              {EFFORT_LEVELS.map((level) => (
+                <option key={level.value} value={level.value}>
+                  {t(level.label)}
+                </option>
+              ))}
+            </select>
+            <span className="ai-tip" style={{ textAlign: "left" }}>
+              {t(
+                EFFORT_LEVELS.find((l) => l.value === draft.reasoningEffort)?.hint ?? "",
+              )}
+            </span>
           </div>
           <label className="field">
             <span>API Key{draft.id ? t("（留空则不修改）") : ""}</span>
@@ -295,42 +469,30 @@ export default function AiSettings({ config, onReload, onError, hidden }: Props)
       <p className="ai-tip">
         {t("Agent 被限定在「")}
         {t(config?.personas.find((p) => p.id === config.persona)?.label ?? "网络工程师")}
-{t("」的职责范围内：越界请求会被告知不在范围。内置诊断工具始终可用，系统命令需单独开启。")}
+{t("」的职责范围内：越界请求会被告知不在范围。内置诊断工具始终可用，本机命令按下方权限设定执行。")}
       </p>
 
-      <label className="check" style={{ alignItems: "flex-start" }}>
-        <input
-          type="checkbox"
-          checked={config?.allowCommands ?? false}
-          disabled={busy}
-          onChange={(e) =>
-            void run(() =>
-              agentSetOptions(e.target.checked, config?.confirmCommands ?? true),
-            )
-          }
-        />
-        <span>
-{t("允许执行本机命令")}
-          <span className="ai-tip">
+      <div className="section-title" style={{ marginTop: 6 }}>
+{t("本机命令权限")}
+      </div>
+      <p className="ai-tip">
 {t("仅白名单内的只读命令（ping / tracert / nslookup / arp / ipconfig / route print / netstat）。")}
+      </p>
+      {PERMISSIONS.map((item) => (
+        <label key={item.value} className="check" style={{ alignItems: "flex-start" }}>
+          <input
+            type="radio"
+            name="agent-permission"
+            checked={(config?.permission ?? "ask") === item.value}
+            disabled={busy}
+            onChange={() => void run(() => agentSetPermission(item.value))}
+          />
+          <span>
+            {t(item.label)}
+            <span className="ai-tip">{t(item.hint)}</span>
           </span>
-        </span>
-      </label>
-
-      <label className="check" style={{ alignItems: "flex-start" }}>
-        <input
-          type="checkbox"
-          checked={config?.confirmCommands ?? true}
-          disabled={busy || !(config?.allowCommands ?? false)}
-          onChange={(e) =>
-            void run(() => agentSetOptions(config?.allowCommands ?? false, e.target.checked))
-          }
-        />
-        <span>
-{t("每条命令执行前询问我")}
-          <span className="ai-tip">{t("关闭后模型会在白名单范围内直接执行，风险自负。")}</span>
-        </span>
-      </label>
+        </label>
+      ))}
 
       <p className="ai-tip">
         {tf("API Key 保存在{0}，配置文件中不出现明文。", config?.vaultBackend ?? t("系统凭据管理器"))}

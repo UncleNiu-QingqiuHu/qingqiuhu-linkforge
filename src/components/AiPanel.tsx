@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import AiChat from "./AiChat";
 import AiSettings from "./AiSettings";
 import AiSkills from "./AiSkills";
-import { agentConfig, agentSetPersona } from "../lib/agent";
+import { agentConfig, agentSetActiveModel, agentSetPermission, agentSetPersona } from "../lib/agent";
 import type { AgentConfigView } from "../lib/agent";
 
 import { t } from "../lib/i18n";
@@ -45,6 +45,32 @@ export default function AiPanel({ collapsed, onToggle, contextLabel }: Props) {
     async (id: string) => {
       try {
         await agentSetPersona(id);
+        await reload();
+      } catch (e) {
+        setError(e instanceof Error ? e.message : String(e));
+      }
+    },
+    [reload],
+  );
+
+  /** 对话栏切换模型：写回启用模型，顶部徽标与设置页同步。 */
+  const changeModel = useCallback(
+    async (id: string) => {
+      try {
+        await agentSetActiveModel(id);
+        await reload();
+      } catch (e) {
+        setError(e instanceof Error ? e.message : String(e));
+      }
+    },
+    [reload],
+  );
+
+  /** 对话栏切换权限档位：落盘后刷新，设置页的两项单选同步更新。 */
+  const changePermission = useCallback(
+    async (mode: "auto" | "ask") => {
+      try {
+        await agentSetPermission(mode);
         await reload();
       } catch (e) {
         setError(e instanceof Error ? e.message : String(e));
@@ -135,6 +161,11 @@ export default function AiPanel({ collapsed, onToggle, contextLabel }: Props) {
         persona={persona}
         personas={config?.personas ?? []}
         onPersonaChange={(id) => void changePersona(id)}
+        models={config?.models ?? []}
+        activeModelId={config?.activeModel ?? null}
+        onModelChange={(id) => void changeModel(id)}
+        permission={config?.permission ?? "ask"}
+        onPermissionChange={(mode) => void changePermission(mode)}
         onOpenSettings={() => setTab("settings")}
       />
       <AiSkills hidden={tab !== "skills"} config={config} onReload={reload} onError={setError} />

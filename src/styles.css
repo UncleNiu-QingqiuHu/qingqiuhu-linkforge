@@ -140,17 +140,60 @@ textarea {
 /* ---------------------------------------------------------------- 三栏骨架 */
 
 .app {
+  position: relative;
   display: grid;
   /* 第三列必须可压缩（minmax(0, …)）：固定列宽时，视口窄于三栏总和，
      右栏会被 .app 的 overflow:hidden 直接裁掉 —— 表现就是 AI 面板
-     右侧内容被切，和里面放了什么无关。字号放大后侧栏与右栏同步加宽。 */
-  grid-template-columns: 236px minmax(0, 1fr) minmax(0, 392px);
+     右侧内容被切，和里面放了什么无关。字号放大后侧栏与右栏同步加宽。
+     两侧列宽由 --sidebar-w / --ai-w 控制，用户可直接拖动分隔条调整。 */
+  grid-template-columns: var(--sidebar-w, 236px) minmax(0, 1fr) minmax(0, var(--ai-w, 480px));
   height: 100%;
   overflow: hidden;
 }
 
 .app.ai-collapsed {
-  grid-template-columns: 236px minmax(0, 1fr) 48px;
+  grid-template-columns: var(--sidebar-w, 236px) minmax(0, 1fr) 48px;
+}
+
+/* 列宽拖动条：覆盖在列边界上的透明热区，悬停或拖动时亮出竖线 */
+.resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 40;
+  width: 8px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.resizer::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 3px;
+  width: 2px;
+  background: transparent;
+  transition: background 0.15s;
+}
+
+.resizer:hover::after,
+.resizer.dragging::after {
+  background: var(--accent-dim);
+}
+
+.resizer-sidebar {
+  left: calc(var(--sidebar-w, 236px) - 4px);
+}
+
+.resizer-ai {
+  left: calc(100% - var(--ai-w, 480px) - 4px);
+}
+
+/* 拖动过程中锁住文字选中与全局光标，避免指针滑出热区时选中文本 */
+body.col-resizing {
+  cursor: col-resize;
+  user-select: none;
 }
 
 /* ---------------------------------------------------------------- 左侧导航 */
@@ -801,17 +844,47 @@ textarea {
 
 .ai-foot {
   flex: none;
-  padding: 10px 12px 12px;
+  padding: 2px 12px 12px;
   border-top: 1px solid var(--border);
 }
 
+/* 输入框高度拖动条：贴在输入区上方，上下拖动自由拉伸；双击复位 */
+.composer-resize {
+  height: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: ns-resize;
+  touch-action: none;
+}
+
+.composer-resize::after {
+  content: "";
+  width: 40px;
+  height: 3px;
+  border-radius: 99px;
+  background: var(--border);
+  transition: background 0.15s;
+}
+
+.composer-resize:hover::after {
+  background: var(--accent-dim);
+}
+
+body.row-resizing {
+  cursor: ns-resize;
+  user-select: none;
+}
+
 /* 输入区：文本框与工具条同在一个圆角框内，发送按钮以图标收进框内右下角。
-   外层不再挂提示行，快捷键说明并入 placeholder，底部高度更紧凑。 */
+   外层不再挂提示行，快捷键说明并入 placeholder，底部高度更紧凑。
+   高度由内联样式控制（可拖动拉伸），textarea 占满剩余空间并在内部滚动。 */
 .composer {
   position: relative;
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-height: 88px;
   padding: 8px 8px 6px;
   background: var(--bg);
   border: 1px solid var(--border-strong);
@@ -824,9 +897,10 @@ textarea {
 }
 
 .composer textarea {
+  flex: 1;
   width: 100%;
-  min-height: 40px;
-  max-height: 132px;
+  min-height: 0;
+  overflow-y: auto;
   resize: none;
   padding: 2px 4px;
   border: 0;
@@ -842,9 +916,11 @@ textarea {
 }
 
 .composer-bar {
+  flex: none;
   display: flex;
   align-items: center;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: 4px 6px;
   min-width: 0;
 }
 
@@ -902,6 +978,50 @@ textarea {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* 模型 / 思考强度选择胶囊：可点击按钮，窄面板下文字截断 */
+.picker-chip {
+  padding: 0 7px;
+  border-color: var(--border);
+  cursor: pointer;
+  font-family: inherit;
+  transition: color 0.15s, border-color 0.15s, background 0.15s;
+}
+
+.picker-chip:hover:not(:disabled),
+.picker-chip[aria-expanded="true"] {
+  color: var(--text);
+  border-color: var(--border-strong);
+  background: var(--surface-2);
+}
+
+.picker-chip:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.picker-chip .role-chip-label {
+  max-width: 68px;
+}
+
+.chip-caret {
+  flex: none;
+  font-size: 9px;
+  line-height: 1;
+  opacity: 0.7;
+}
+
+/* 模型列表可能很长：菜单内部滚动，不撑出面板 */
+.menu-scroll {
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.menu-empty {
+  padding: 10px;
+  font-size: 12px;
+  color: var(--text-faint);
 }
 
 /* 身份头像：单字 + 身份色，不依赖图片资源 */

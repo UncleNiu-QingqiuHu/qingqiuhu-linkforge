@@ -6,10 +6,28 @@
 //! 调试这类代码最怕「攒完再解析」：真实分片会把一行 JSON 从中间切开，
 //! 所以必须按字节流缓冲、按换行切行，[`StreamAccumulator`] 的单测就是锁这个。
 
-use crate::config::ModelConfig;
+use crate::config::{
+    models_url, ModelConfig, DEFAULT_REASONING_EFFORT, REASONING_EFFORTS,
+};
 use crate::AgentError;
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, Ordering};
+
+/// 解析本轮实际下发的思考强度：对话里临时选择的档位优先，无效或未选时回落到模型配置。
+fn resolve_effort(cfg: &ModelConfig, override_effort: Option<&str>) -> &'static str {
+    if let Some(raw) = override_effort {
+        let v = raw.trim().to_ascii_lowercase();
+        if let Some(hit) = REASONING_EFFORTS.iter().find(|e| **e == v) {
+            return hit;
+        }
+    }
+    let own = cfg.reasoning_effort.trim().to_ascii_lowercase();
+    REASONING_EFFORTS
+        .iter()
+        .find(|e| **e == own)
+        .copied()
+        .unwrap_or(DEFAULT_REASONING_EFFORT)
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct FunctionCall {
@@ -213,6 +231,96 @@ impl StreamAccumulator {
     }
 }
 
+/// 拼装一轮对话的请求体。独立成函数便于单测锁住「max_tokens 可选、思考强度可选」。
+fn build_request_body(
+    cfg: &ModelConfig,
+    messages: &[ChatMessage],
+    tools: &[serde_json::Value],
+    reasoning_effort: Option<&str>,
+) -> serde_json::Value {
+    let mut body = serde_json::json!({
+        "model": cfg.model,
+        "messages": messages,
+        "stream": true,
+        "reasoning_effort": resolve_effort(cfg, reasoning_effort),
+    });
+    // 跟随模型时不带 max_tokens，让服务端按模型能力决定输出上限
+    if let Some(max) = cfg.max_tokens {
+        body["max_tokens"] = serde_json::json!(max);
+    }
+    if !tools.is_empty() {
+        body["tools"] = serde_json::Value::Array(tools.to_vec());
+        body["tool_choice"] = serde_json::Value::String("auto".into());
+    }
+    body
+}
+
+/// 拉取服务商可用模型列表（`GET {base}/models`）。
+///
+/// 本地 Ollama / vLLM 允许不带 Key；其余服务要求在配置里填了 Key 才会成功。
+pub async fn fetch_models(
+    client: &reqwest::Client,
+    base_url: &str,
+    api_key: &str,
+) -> Result<Vec<String>, AgentError> {
+    let url = models_url(base_url);
+    let mut req = client
+        .get(&url)
+        .timeout(std::time::Duration::from_secs(20))
+        .header(reqwest::header::ACCEPT, "application/json");
+    let key = api_key.trim();
+    if !key.is_empty() {
+        req = req.bearer_auth(key);
+    }
+    let resp = req
+        .send()
+        .await
+        .map_err(|e| AgentError::Http(format!("连接模型服务失败：{e}")))?;
+    let status = resp.status();
+    let text = resp.text().await.unwrap_or_default();
+    if !status.is_success() {
+        if status.as_u16() == 401 || status.as_u16() == 403 {
+            return Err(AgentError::Http(
+                "拉取模型列表失败：API Key 无效、已过期，或没有读取模型列表的权限。".into(),
+            ));
+        }
+        return Err(map_http_error(status.as_u16(), &text));
+    }
+    let value: serde_json::Value = serde_json::from_str(&text)
+        .map_err(|e| AgentError::Api(format!("模型列表返回了无法解析的数据：{e}")))?;
+    let ids = parse_model_ids(&value);
+    if ids.is_empty() {
+        return Err(AgentError::Api(
+            "服务商返回了空的模型列表，可手动填写模型 ID。".into(),
+        ));
+    }
+    Ok(ids)
+}
+
+/// 兼容两种常见返回：OpenAI 的 `{ data: [{ id }] }` 与少数服务的 `{ models: [...] }` 或裸数组。
+fn parse_model_ids(value: &serde_json::Value) -> Vec<String> {
+    let items = value
+        .get("data")
+        .and_then(|v| v.as_array())
+        .or_else(|| value.get("models").and_then(|v| v.as_array()))
+        .or_else(|| value.as_array());
+    let mut ids: Vec<String> = items
+        .into_iter()
+        .flatten()
+        .filter_map(|item| {
+            item.get("id")
+                .and_then(|v| v.as_str())
+                .or_else(|| item.get("name").and_then(|v| v.as_str()))
+                .or_else(|| item.as_str())
+                .map(|s| s.trim().to_string())
+        })
+        .filter(|s| !s.is_empty())
+        .collect();
+    ids.sort();
+    ids.dedup();
+    ids
+}
+
 /// 发一次流式请求。`on_delta` 每收到一段文本就回调一次（用于界面逐字显示）。
 pub async fn stream_completion(
     client: &reqwest::Client,
@@ -220,6 +328,7 @@ pub async fn stream_completion(
     api_key: &str,
     messages: &[ChatMessage],
     tools: &[serde_json::Value],
+    reasoning_effort: Option<&str>,
     cancel: &AtomicBool,
     on_delta: &(dyn Fn(&str) + Send + Sync),
 ) -> Result<TurnResult, AgentError> {
@@ -229,17 +338,7 @@ pub async fn stream_completion(
         ));
     }
 
-    let mut body = serde_json::json!({
-        "model": cfg.model,
-        "messages": messages,
-        "stream": true,
-        "max_tokens": cfg.max_tokens,
-        "temperature": cfg.temperature,
-    });
-    if !tools.is_empty() {
-        body["tools"] = serde_json::Value::Array(tools.to_vec());
-        body["tool_choice"] = serde_json::Value::String("auto".into());
-    }
+    let body = build_request_body(cfg, messages, tools, reasoning_effort);
 
     let resp = client
         .post(cfg.chat_url())
@@ -413,5 +512,115 @@ mod tests {
         let v = serde_json::to_value(&t).unwrap();
         assert_eq!(v["role"], "tool");
         assert_eq!(v["tool_call_id"], "call_1");
+    }
+
+    fn model(max_tokens: Option<u32>) -> ModelConfig {
+        ModelConfig {
+            id: "m1".into(),
+            name: "DeepSeek".into(),
+            base_url: "https://api.deepseek.com/v1".into(),
+            model: "deepseek-chat".into(),
+            max_tokens,
+            context_window: Some(600_000),
+            reasoning_effort: "medium".into(),
+        }
+    }
+
+    #[test]
+    fn request_body_omits_max_tokens_when_following_model() {
+        let msgs = vec![ChatMessage::user("hi")];
+        let body = build_request_body(&model(None), &msgs, &[], None);
+        assert!(body.get("max_tokens").is_none());
+        assert!(body.get("temperature").is_none());
+        assert_eq!(body["reasoning_effort"], "medium");
+
+        let body = build_request_body(&model(Some(8192)), &msgs, &[], None);
+        assert_eq!(body["max_tokens"], 8192);
+    }
+
+    #[test]
+    fn request_body_uses_dialog_effort_override_when_valid() {
+        let msgs = vec![ChatMessage::user("hi")];
+        let body = build_request_body(&model(None), &msgs, &[], Some("high"));
+        assert_eq!(body["reasoning_effort"], "high");
+        let body = build_request_body(&model(None), &msgs, &[], Some("XHIGH"));
+        assert_eq!(body["reasoning_effort"], "xhigh");
+        // 空串或未知值一律回落到模型配置的思考强度
+        for raw in [Some(""), Some("ultra"), None] {
+            let body = build_request_body(&model(None), &msgs, &[], raw);
+            assert_eq!(body["reasoning_effort"], "medium");
+        }
+        let mut low_model = model(None);
+        low_model.reasoning_effort = "low".into();
+        let body = build_request_body(&low_model, &msgs, &[], None);
+        assert_eq!(body["reasoning_effort"], "low");
+    }
+
+    #[test]
+    fn parses_model_ids_from_common_payloads() {
+        let openai = serde_json::json!({
+            "object": "list",
+            "data": [{"id": "deepseek-chat"}, {"id": "deepseek-reasoner"}]
+        });
+        assert_eq!(
+            parse_model_ids(&openai),
+            vec!["deepseek-chat".to_string(), "deepseek-reasoner".to_string()]
+        );
+        let alt = serde_json::json!({"models": [{"name": "qwen2.5"}, {"name": "qwen2.5"}, {"name": "llama3"}]});
+        assert_eq!(
+            parse_model_ids(&alt),
+            vec!["llama3".to_string(), "qwen2.5".to_string()]
+        );
+        let bare = serde_json::json!(["b", "a"]);
+        assert_eq!(parse_model_ids(&bare), vec!["a".to_string(), "b".to_string()]);
+        assert!(parse_model_ids(&serde_json::json!({})).is_empty());
+    }
+
+    async fn mock_server(status: &'static str, body: &'static str) -> (String, tokio::task::JoinHandle<String>) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let handle = tokio::spawn(async move {
+            let (mut sock, _) = listener.accept().await.unwrap();
+            let mut buf = vec![0u8; 2048];
+            let n = sock.read(&mut buf).await.unwrap();
+            let req = String::from_utf8_lossy(&buf[..n]).to_string();
+            let resp = format!(
+                "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            sock.write_all(resp.as_bytes()).await.unwrap();
+            req
+        });
+        (format!("http://{addr}/v1"), handle)
+    }
+
+    #[tokio::test]
+    async fn fetch_models_calls_models_endpoint_with_bearer_token() {
+        let (base, server) = mock_server(
+            "200 OK",
+            r#"{"object":"list","data":[{"id":"deepseek-reasoner"},{"id":"deepseek-chat"}]}"#,
+        )
+        .await;
+        let ids = fetch_models(&crate::secrets::http_client(), &base, "sk-test")
+            .await
+            .unwrap();
+        assert_eq!(ids, vec!["deepseek-chat".to_string(), "deepseek-reasoner".to_string()]);
+        let req = server.await.unwrap();
+        assert!(req.starts_with("GET /v1/models "), "unexpected request line: {req}");
+        assert!(
+            req.to_ascii_lowercase().contains("authorization: bearer sk-test"),
+            "missing bearer header: {req}"
+        );
+    }
+
+    #[tokio::test]
+    async fn fetch_models_reports_invalid_key() {
+        let (base, _server) = mock_server("401 Unauthorized", r#"{"error":"bad key"}"#).await;
+        let err = fetch_models(&crate::secrets::http_client(), &base, "sk-bad")
+            .await
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("API Key 无效"), "unexpected error: {err}");
     }
 }

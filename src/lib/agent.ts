@@ -6,8 +6,12 @@ export interface ModelConfig {
   name: string;
   baseUrl: string;
   model: string;
-  maxTokens: number;
-  temperature: number;
+  /** null 表示跟随模型：请求不带 max_tokens，由服务端按模型能力决定 */
+  maxTokens: number | null;
+  /** 上下文窗口（token）。null 表示跟随模型；设置后用于换算历史对话裁剪预算 */
+  contextWindow: number | null;
+  /** 思考强度：low / medium / high / xhigh */
+  reasoningEffort: string;
 }
 
 export interface ModelView extends ModelConfig {
@@ -48,6 +52,8 @@ export interface AgentConfigView {
   activeModel: string | null;
   allowCommands: boolean;
   confirmCommands: boolean;
+  /** 本机命令权限档位：auto（自动）/ ask（询问） */
+  permission: "auto" | "ask";
   /** 当前执业身份 id */
   persona: string;
   /** 可选身份及说明（后端下发，前端不硬编码） */
@@ -137,6 +143,24 @@ export async function agentDeleteModel(id: string): Promise<AgentConfigView> {
   return invoke<AgentConfigView>("agent_delete_model", { id });
 }
 
+/**
+ * 拉取服务商的可用模型 ID。
+ * 编辑已有模型时可只传 id，由后端读取已保存的 BaseURL 与 Key；
+ * 新增模型时传 baseUrl 与 apiKey（本地服务可不填 Key）。
+ */
+export async function agentFetchModels(req: {
+  baseUrl?: string;
+  modelId?: string;
+  apiKey?: string;
+}): Promise<string[]> {
+  ensure();
+  return invoke<string[]>("agent_fetch_models", {
+    baseUrl: req.baseUrl ?? null,
+    modelId: req.modelId ?? null,
+    apiKey: req.apiKey ?? null,
+  });
+}
+
 export async function agentSetKey(id: string, key: string): Promise<void> {
   ensure();
   return invoke<void>("agent_set_key", { id, key });
@@ -153,6 +177,12 @@ export async function agentSetOptions(
 ): Promise<AgentConfigView> {
   ensure();
   return invoke<AgentConfigView>("agent_set_options", { allowCommands, confirmCommands });
+}
+
+/** 切换本机命令权限：auto = 自动执行白名单命令；ask = 每条命令执行前询问。 */
+export async function agentSetPermission(mode: "auto" | "ask"): Promise<AgentConfigView> {
+  ensure();
+  return invoke<AgentConfigView>("agent_set_permission", { mode });
 }
 
 export async function agentSetPersona(persona: string): Promise<AgentConfigView> {
@@ -180,9 +210,17 @@ export async function agentDeleteSkill(slug: string): Promise<void> {
   return invoke<void>("agent_delete_skill", { slug });
 }
 
-export async function agentChat(messages: ChatTurn[], module?: string): Promise<ChatReply> {
+export async function agentChat(
+  messages: ChatTurn[],
+  module?: string,
+  reasoningEffort?: string,
+): Promise<ChatReply> {
   ensure();
-  return invoke<ChatReply>("agent_chat", { messages, module: module ?? null });
+  return invoke<ChatReply>("agent_chat", {
+    messages,
+    module: module ?? null,
+    reasoningEffort: reasoningEffort || null,
+  });
 }
 
 export async function agentCancel(): Promise<void> {

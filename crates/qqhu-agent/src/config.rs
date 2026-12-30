@@ -8,21 +8,53 @@ use crate::persona::Persona;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-pub const DEFAULT_MAX_TOKENS: u32 = 4096;
-/// 上限做保护：部分服务按 max_tokens 直接拒绝超大值，填错会整轮失败。
+/// 自定义 max_tokens 的上限保护：部分服务按 max_tokens 直接拒绝超大值，填错会整轮失败。
 pub const MAX_TOKENS_LIMIT: u32 = 32768;
-const DEFAULT_TEMPERATURE: f32 = 0.3;
+/// 上下文窗口的校验范围：下限覆盖小模型，上限防止误填天文数字导致请求体过大。
+pub const CONTEXT_WINDOW_MIN: u32 = 8_000;
+pub const CONTEXT_WINDOW_MAX: u32 = 4_000_000;
+/// 新模型与旧配置缺省时的上下文窗口：默认 600k。
+pub const DEFAULT_CONTEXT_WINDOW: u32 = 600_000;
+/// 思考强度四档，取值与 OpenAI 兼容接口的 `reasoning_effort` 对齐。
+pub const REASONING_EFFORTS: [&str; 4] = ["low", "medium", "high", "xhigh"];
+/// 模型默认思考强度：中。
+pub const DEFAULT_REASONING_EFFORT: &str = "medium";
 
-fn default_max_tokens() -> u32 {
-    DEFAULT_MAX_TOKENS
+fn default_context_window() -> Option<u32> {
+    Some(DEFAULT_CONTEXT_WINDOW)
 }
 
-fn default_temperature() -> f32 {
-    DEFAULT_TEMPERATURE
+fn default_reasoning_effort() -> String {
+    DEFAULT_REASONING_EFFORT.to_string()
 }
 
 fn default_true() -> bool {
     true
+}
+
+/// 本机命令权限档位：自动 = 允许执行且不逐条询问；询问 = 允许执行但每条命令都要确认。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PermissionMode {
+    Auto,
+    Ask,
+}
+
+impl PermissionMode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            PermissionMode::Auto => "auto",
+            PermissionMode::Ask => "ask",
+        }
+    }
+
+    pub fn parse(input: &str) -> Option<Self> {
+        match input.trim().to_ascii_lowercase().as_str() {
+            "auto" => Some(PermissionMode::Auto),
+            "ask" => Some(PermissionMode::Ask),
+            _ => None,
+        }
+    }
 }
 
 /// 一条模型配置。**不含 API Key** —— Key 存在系统凭据管理器里，按 `id` 关联。
@@ -36,10 +68,16 @@ pub struct ModelConfig {
     pub base_url: String,
     /// 形如 `deepseek-chat`
     pub model: String,
-    #[serde(default = "default_max_tokens")]
-    pub max_tokens: u32,
-    #[serde(default = "default_temperature")]
-    pub temperature: f32,
+    /// 输出上限。`None` 表示跟随模型（请求里不带 max_tokens，由服务端按模型能力决定）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_tokens: Option<u32>,
+    /// 上下文窗口（token）。`None` 表示跟随模型；缺省按 600k 处理。
+    /// 不跳过空值序列化：显式选「跟随模型」时写 null，避免下次加载又回到默认 600k。
+    #[serde(default = "default_context_window")]
+    pub context_window: Option<u32>,
+    /// 思考强度：low / medium / high / xhigh，默认 medium（中）。
+    #[serde(default = "default_reasoning_effort")]
+    pub reasoning_effort: String,
 }
 
 impl ModelConfig {
@@ -54,12 +92,26 @@ impl ModelConfig {
             return Err("请填写模型 ID，例如 deepseek-chat。".into());
         }
         let base_url = normalize_base_url(&self.base_url)?;
-        if !(1..=MAX_TOKENS_LIMIT).contains(&self.max_tokens) {
-            return Err(format!("max_tokens 需在 1–{MAX_TOKENS_LIMIT} 之间。"));
+        if let Some(max) = self.max_tokens {
+            if !(1..=MAX_TOKENS_LIMIT).contains(&max) {
+                return Err(format!("max_tokens 需在 1–{MAX_TOKENS_LIMIT} 之间，或选择跟随模型。"));
+            }
         }
-        if !(0.0..=2.0).contains(&self.temperature) {
-            return Err("temperature 需在 0–2 之间。".into());
+        if let Some(ctx) = self.context_window {
+            if !(CONTEXT_WINDOW_MIN..=CONTEXT_WINDOW_MAX).contains(&ctx) {
+                return Err(format!(
+                    "上下文窗口需在 {CONTEXT_WINDOW_MIN}–{CONTEXT_WINDOW_MAX} token 之间，或选择跟随模型。"
+                ));
+            }
         }
+        let effort = self.reasoning_effort.trim().to_ascii_lowercase();
+        let effort = if effort.is_empty() {
+            DEFAULT_REASONING_EFFORT.to_string()
+        } else if REASONING_EFFORTS.contains(&effort.as_str()) {
+            effort
+        } else {
+            return Err("思考强度仅支持 low / medium / high / xhigh（低 / 中 / 高 / 极致）。".into());
+        };
         Ok(Self {
             id: if self.id.trim().is_empty() {
                 new_id()
@@ -70,7 +122,8 @@ impl ModelConfig {
             base_url,
             model: model.to_string(),
             max_tokens: self.max_tokens,
-            temperature: self.temperature,
+            context_window: self.context_window,
+            reasoning_effort: effort,
         })
     }
 
@@ -82,6 +135,16 @@ impl ModelConfig {
         } else {
             format!("{base}/chat/completions")
         }
+    }
+}
+
+/// 由 BaseURL 推导模型列表接口：`{base}/models`。
+/// 用户可能直接填了完整的 `/chat/completions` 地址，这里先把它退回到根路径。
+pub fn models_url(base_url: &str) -> String {
+    let base = base_url.trim().trim_end_matches('/');
+    match base.strip_suffix("/chat/completions") {
+        Some(root) => format!("{root}/models"),
+        None => format!("{base}/models"),
     }
 }
 
@@ -118,10 +181,10 @@ pub struct AgentConfig {
     /// 当前使用的模型 id
     #[serde(default)]
     pub active_model: Option<String>,
-    /// 是否允许 Agent 调用本机命令（默认关闭）
+    /// 是否允许 Agent 调用本机命令（自动 / 询问两档都允许，默认开启）
     #[serde(default)]
     pub allow_commands: bool,
-    /// 每条命令执行前是否要用户确认（默认开启）
+    /// 每条命令执行前是否要用户确认（默认开启，对应「询问」档）
     #[serde(default = "default_true")]
     pub confirm_commands: bool,
     /// 当前执业身份（默认网络管理）
@@ -138,7 +201,8 @@ impl Default for AgentConfig {
         Self {
             models: Vec::new(),
             active_model: None,
-            allow_commands: false,
+            // 默认「询问」档：允许调用白名单命令，但每条执行前都要确认
+            allow_commands: true,
             confirm_commands: true,
             persona: Persona::default(),
             disabled_builtin: Vec::new(),
@@ -147,6 +211,21 @@ impl Default for AgentConfig {
 }
 
 impl AgentConfig {
+    /// 当前权限档位：由两个布尔量推导，不另存字段，避免两处真值。
+    pub fn permission_mode(&self) -> PermissionMode {
+        if self.confirm_commands {
+            PermissionMode::Ask
+        } else {
+            PermissionMode::Auto
+        }
+    }
+
+    /// 切换权限档位：两档都允许执行本机命令，区别只在执行前是否逐条确认。
+    pub fn set_permission_mode(&mut self, mode: PermissionMode) {
+        self.allow_commands = true;
+        self.confirm_commands = matches!(mode, PermissionMode::Ask);
+    }
+
     /// 该内置技能是否被用户停用。
     pub fn builtin_disabled(&self, slug: &str) -> bool {
         self.disabled_builtin.iter().any(|s| s == slug)
@@ -207,6 +286,11 @@ impl AgentStore {
         };
         let mut cfg: AgentConfig = serde_json::from_str(&text).unwrap_or_default();
         cfg.normalize_active();
+        // 旧版只有「允许执行 / 逐条询问」两个勾选，没有权限档位；
+        // 新版只有自动与询问两档，未开启命令的旧配置统一迁移到「询问」。
+        if !cfg.allow_commands {
+            cfg.set_permission_mode(PermissionMode::Ask);
+        }
         cfg
     }
 
@@ -227,8 +311,9 @@ mod tests {
             name: "DeepSeek".into(),
             base_url: "https://api.deepseek.com/v1/".into(),
             model: "deepseek-chat".into(),
-            max_tokens: 2048,
-            temperature: 0.3,
+            max_tokens: Some(2048),
+            context_window: Some(DEFAULT_CONTEXT_WINDOW),
+            reasoning_effort: "medium".into(),
         }
     }
 
@@ -271,15 +356,85 @@ mod tests {
     }
 
     #[test]
-    fn validates_token_and_temperature_bounds() {
+    fn validates_token_context_and_effort_bounds() {
         let mut m = model();
-        m.max_tokens = 0;
+        m.max_tokens = Some(0);
         assert!(m.normalized().is_err());
-        m.max_tokens = MAX_TOKENS_LIMIT + 1;
+        m.max_tokens = Some(MAX_TOKENS_LIMIT + 1);
         assert!(m.normalized().is_err());
-        m.max_tokens = 1024;
-        m.temperature = 2.5;
+        // None = 跟随模型，始终合法
+        m.max_tokens = None;
+        assert!(m.normalized().is_ok());
+        // 上下文窗口：None 合法，超出范围拒绝
+        let mut m = model();
+        m.context_window = Some(300_000);
+        assert!(m.normalized().is_ok());
+        m.context_window = Some(CONTEXT_WINDOW_MIN - 1);
         assert!(m.normalized().is_err());
+        m.context_window = Some(CONTEXT_WINDOW_MAX + 1);
+        assert!(m.normalized().is_err());
+        // 思考强度：大小写归一化，空值回落中档，未知值拒绝
+        let mut m = model();
+        m.reasoning_effort = " HIGH ".into();
+        assert_eq!(m.normalized().unwrap().reasoning_effort, "high");
+        m.reasoning_effort = "".into();
+        assert_eq!(m.normalized().unwrap().reasoning_effort, "medium");
+        m.reasoning_effort = "ultra".into();
+        assert!(m.normalized().is_err());
+    }
+
+    #[test]
+    fn context_window_defaults_to_600k_and_null_round_trips() {
+        // 旧配置没有 contextWindow：按 600k 默认；没有 reasoningEffort：默认中
+        let legacy: ModelConfig = serde_json::from_value(serde_json::json!({
+            "id": "m1",
+            "name": "DeepSeek",
+            "baseUrl": "https://api.deepseek.com/v1",
+            "model": "deepseek-chat",
+            "maxTokens": 4096,
+            "temperature": 0.3
+        }))
+        .unwrap();
+        assert_eq!(legacy.max_tokens, Some(4096));
+        assert_eq!(legacy.context_window, Some(600_000));
+        assert_eq!(legacy.reasoning_effort, "medium");
+
+        // 显式跟随模型（None）序列化为 null，重新加载后不能又变回 600k
+        let mut follow = model();
+        follow.context_window = None;
+        let json = serde_json::to_value(&follow).unwrap();
+        assert!(json.get("contextWindow").is_some_and(|v| v.is_null()));
+        let back: ModelConfig = serde_json::from_value(json).unwrap();
+        assert_eq!(back.context_window, None);
+    }
+
+    #[test]
+    fn max_tokens_none_omits_field_and_follows_model() {
+        let mut m = model();
+        m.max_tokens = None;
+        let json = serde_json::to_value(&m.normalized().unwrap()).unwrap();
+        assert!(json.get("maxTokens").is_none());
+        // 没有 maxTokens 字段的配置按跟随模型处理
+        let follow: ModelConfig = serde_json::from_value(serde_json::json!({
+            "id": "m2",
+            "name": "Kimi",
+            "baseUrl": "https://api.moonshot.cn/v1",
+            "model": "moonshot-v1-8k"
+        }))
+        .unwrap();
+        assert_eq!(follow.max_tokens, None);
+    }
+
+    #[test]
+    fn models_url_derives_from_base_or_full_endpoint() {
+        assert_eq!(
+            models_url("https://api.deepseek.com/v1/"),
+            "https://api.deepseek.com/v1/models"
+        );
+        assert_eq!(
+            models_url("https://api.deepseek.com/v1/chat/completions"),
+            "https://api.deepseek.com/v1/models"
+        );
     }
 
     #[test]
@@ -288,9 +443,16 @@ mod tests {
         let store = AgentStore::new(dir.path());
         let mut cfg = store.load();
         assert!(cfg.models.is_empty());
-        // 默认不允许执行命令，且要求确认 —— 安全默认值
-        assert!(!cfg.allow_commands);
+        // 默认「询问」档：允许执行白名单命令，但每条执行前确认
+        assert!(cfg.allow_commands);
         assert!(cfg.confirm_commands);
+        assert_eq!(cfg.permission_mode(), PermissionMode::Ask);
+
+        // 切到自动档：允许执行且不再逐条确认
+        cfg.set_permission_mode(PermissionMode::Auto);
+        assert!(cfg.allow_commands);
+        assert!(!cfg.confirm_commands);
+        assert_eq!(cfg.permission_mode(), PermissionMode::Auto);
 
         cfg.models.push(model());
         cfg.active_model = None;
@@ -300,6 +462,27 @@ mod tests {
         assert_eq!(loaded.models.len(), 1);
         // 未指定 active 时自动指向唯一的模型
         assert_eq!(loaded.active_model.as_deref(), Some("m1"));
+        assert_eq!(loaded.permission_mode(), PermissionMode::Auto);
+    }
+
+    #[test]
+    fn legacy_disabled_commands_migrate_to_ask_mode() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = AgentStore::new(dir.path());
+        std::fs::create_dir_all(store.root()).unwrap();
+        let legacy = serde_json::json!({
+            "models": [],
+            "allowCommands": false,
+            "confirmCommands": true
+        });
+        std::fs::write(store.config_path(), legacy.to_string()).unwrap();
+        let cfg = store.load();
+        assert!(cfg.allow_commands);
+        assert!(cfg.confirm_commands);
+        assert_eq!(cfg.permission_mode(), PermissionMode::Ask);
+        assert_eq!(PermissionMode::parse(" AUTO "), Some(PermissionMode::Auto));
+        assert_eq!(PermissionMode::parse("ask"), Some(PermissionMode::Ask));
+        assert_eq!(PermissionMode::parse("other"), None);
     }
 
     #[test]
