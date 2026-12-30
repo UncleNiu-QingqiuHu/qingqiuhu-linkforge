@@ -495,7 +495,11 @@ fn collect_platform() -> (Vec<LocalConnection>, Vec<String>) {
 #[cfg(target_os = "macos")]
 fn split_host_port(text: &str) -> Option<(String, u16)> {
     let (host, port) = text.rsplit_once('.')?;
-    let port: u16 = port.parse().ok()?;
+    let port = if port == "*" {
+        0
+    } else {
+        port.parse().ok()?
+    };
     let host = host.trim_matches(['[', ']']);
     let host = if host == "*" { "0.0.0.0" } else { host };
     Some((host.to_string(), port))
@@ -619,6 +623,20 @@ mod tests {
         assert_eq!(port_of(0x5000), 80);
         assert_eq!(pid_opt(0), None);
         assert_eq!(pid_opt(4), Some(4));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_netstat_wildcard_listener_is_parsed() {
+        let line = "tcp4       0      0  127.0.0.1.631          *.*                LISTEN     131072 131072   123      0 0x0100 0x00000006 0 0 0 131072 131072 0";
+        let conn = parse_netstat_line(line).expect("通配远端地址的监听行应能解析");
+        assert_eq!(conn.protocol, "tcp4");
+        assert_eq!(conn.local_addr, "127.0.0.1");
+        assert_eq!(conn.local_port, 631);
+        assert_eq!(conn.remote_addr, None);
+        assert_eq!(conn.remote_port, None);
+        assert_eq!(conn.state, "LISTEN");
+        assert_eq!(conn.pid, Some(123));
     }
 
     #[cfg(target_os = "linux")]

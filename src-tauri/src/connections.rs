@@ -20,11 +20,9 @@ pub fn is_listening_like(c: &LocalConnection) -> bool {
     c.state == "LISTEN" || (c.protocol.starts_with("udp") && c.remote_port.is_none())
 }
 
-/// 采集并补齐服务名称：监听类按本地端口查知识库，活动连接按远端端口查知识库。
-pub fn collect_view() -> LocalConnectionsView {
-    let snap: ConnectionSnapshot = qqhu_sys::collect_connections();
-    let mut connections = snap.connections;
-    for c in &mut connections {
+/// 按端口知识库补齐服务名称与说明：监听类按本地端口查询，活动连接按远端端口查询。
+fn enrich_services(connections: &mut [LocalConnection]) {
+    for c in connections {
         let lookup_port = if is_listening_like(c) {
             c.local_port
         } else {
@@ -35,6 +33,13 @@ pub fn collect_view() -> LocalConnectionsView {
             c.service_desc = k.description.to_string();
         }
     }
+}
+
+/// 采集并补齐服务名称。
+pub fn collect_view() -> LocalConnectionsView {
+    let snap: ConnectionSnapshot = qqhu_sys::collect_connections();
+    let mut connections = snap.connections;
+    enrich_services(&mut connections);
     LocalConnectionsView {
         collected_at: chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string(),
         supported: snap.supported,
@@ -78,19 +83,23 @@ mod tests {
     }
 
     #[test]
+    fn service_enrichment_uses_local_port_for_listeners_and_remote_port_for_active() {
+        let mut items = vec![
+            conn("tcp", "LISTEN", 445, None),
+            conn("tcp", "ESTABLISHED", 50000, Some(443)),
+            conn("tcp", "ESTABLISHED", 50000, Some(54321)),
+        ];
+        enrich_services(&mut items);
+        assert!(!items[0].service_name.is_empty(), "监听端口 445 应命中知识库");
+        assert!(!items[1].service_name.is_empty(), "活动连接远端 443 应命中知识库");
+        assert!(items[2].service_name.is_empty(), "未知端口不应误配服务名");
+    }
+
+    #[test]
     fn collect_view_returns_supported_snapshot() {
         let v = collect_view();
         assert!(v.supported);
         assert!(!v.collected_at.is_empty());
         assert!(!v.connections.is_empty(), "本机应至少有一条连接");
-        // 至少存在一条监听类连接，并且能被知识库识别出服务名（例如 135 / 445 / 53 等）
-        assert!(v.connections.iter().any(|c| is_listening_like(c)));
-        assert!(
-            v.connections
-                .iter()
-                .any(|c| is_listening_like(c) && !c.service_name.is_empty()),
-            "至少应有一条监听端口命中内置端口知识库，warnings={:?}",
-            v.warnings
-        );
     }
 }
