@@ -1088,6 +1088,12 @@ where
         .map(|c| (c.tool.clone(), c.command.clone()))
         .collect();
     let selected = custom::normalize_selection(&pairs).map_err(msg)?;
+    // 先做命令语法预校验，避免未安装外部工具时掩盖“命令本身有误”的提示
+    for (tool, command) in &selected {
+        let name = custom::tool_name(tool);
+        custom::parse_tool_args(tool, command, std::path::Path::new(""))
+            .map_err(|e| msg(format!("{name} 命令解析失败：{e}")))?;
+    }
     let timeout_secs = req.timeout_secs.clamp(10, 7200);
 
     on_progress(PortScanProgress {

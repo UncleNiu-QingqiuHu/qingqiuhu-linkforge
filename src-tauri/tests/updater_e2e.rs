@@ -9,6 +9,25 @@ const TEST_PUBKEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6I
 const TEST_SIG: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSYTNjMG1sRExKSHRFbXRINk1jbDc1cW05aUVZcWJCNmUxUkpNcGpWSHZXTUJWQVNtdnM0b3hxNVM1U3FYUEw3eWJpNThxVzF5VFZmNnhIQ0RTNlM1a3Y4bEpoU25wbmc4PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MTk3Njg1CWZpbGU6YXBwXzk5LjAuMF94NjQtc2V0dXAuZXhlCXZlcnNpb246OTkuMC4wClNPV1BPN2hHbGFyd1N0QWZqanFxNlVuaG1UTU5qZ1RKNmo4dGpIUWczcFhNSHYxbWhDZ01jRHRGMWtHanh4QlpNQWUvTWRTRDUvYTdHL1VPU0lpdURnPT0K";
 const TEST_BYTES: &[u8] = b"qqhu-linkforge updater test artifact v99";
 
+/// 供测试使用的全平台清单：仅声明当前工作流构建的四个平台键，避免在 Linux / macOS 上因缺少当前平台键而报错。
+fn test_manifest(version: &str, notes: &str, signature: &str, port: u16) -> String {
+    let url = format!("http://127.0.0.1:{port}/app_99.0.0_x64-setup.exe");
+    let mut platforms = serde_json::Map::new();
+    for platform in ["windows-x86_64", "darwin-aarch64", "darwin-x86_64", "linux-x86_64"] {
+        platforms.insert(
+            platform.to_string(),
+            serde_json::json!({ "signature": signature, "url": url }),
+        );
+    }
+    serde_json::json!({
+        "version": version,
+        "notes": notes,
+        "pub_date": "2026-12-25T12:00:00Z",
+        "platforms": platforms,
+    })
+    .to_string()
+}
+
 /// 用已绑定的 listener 起一个只响应「清单 + 安装包」两次请求的本地 HTTP 服务，模拟静态更新源。
 fn serve_update(listener: std::net::TcpListener, manifest: String) {
     std::thread::spawn(move || {
@@ -67,18 +86,7 @@ fn check_downloads_and_verifies_update() {
 
     let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("绑定测试端口");
     let port = listener.local_addr().unwrap().port();
-    let manifest = serde_json::json!({
-        "version": "99.0.0",
-        "notes": "mock update",
-        "pub_date": "2026-12-25T12:00:00Z",
-        "platforms": {
-            "windows-x86_64": {
-                "signature": TEST_SIG,
-                "url": format!("http://127.0.0.1:{port}/app_99.0.0_x64-setup.exe"),
-            }
-        }
-    })
-    .to_string();
+    let manifest = test_manifest("99.0.0", "mock update", TEST_SIG, port);
     serve_update(listener, manifest);
     std::env::set_var(
         "QQHU_UPDATE_ENDPOINT",
@@ -123,18 +131,7 @@ fn check_downloads_and_verifies_update() {
     let bad_listener = std::net::TcpListener::bind("127.0.0.1:0").expect("绑定测试端口");
     let bad_port = bad_listener.local_addr().unwrap().port();
     let bad_sig = TEST_SIG.replacen("UlVSYTNjMG1s", "UlVSYTNjMG1t", 1);
-    let bad_manifest = serde_json::json!({
-        "version": "99.0.0",
-        "notes": "mock update with tampered signature",
-        "pub_date": "2026-12-25T12:00:00Z",
-        "platforms": {
-            "windows-x86_64": {
-                "signature": bad_sig,
-                "url": format!("http://127.0.0.1:{bad_port}/app_99.0.0_x64-setup.exe"),
-            }
-        }
-    })
-    .to_string();
+    let bad_manifest = test_manifest("99.0.0", "mock update with tampered signature", &bad_sig, bad_port);
     serve_update(bad_listener, bad_manifest);
     std::env::set_var(
         "QQHU_UPDATE_ENDPOINT",
