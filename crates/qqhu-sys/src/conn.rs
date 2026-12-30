@@ -657,7 +657,7 @@ mod tests {
         let line = "tcp4       0      0  192.168.64.4.49158     140.82.114.22.443      ESTABLISHED        11000         4312  131072  131072    969      0 00102 00000000 00000000000009ef 00000080 04000800      2      0 000000";
         let conn = parse_netstat_line(line, true).expect("带 rxbytes/txbytes 的现代 netstat 行应能解析");
         assert_eq!(conn.local_port, 49158);
-        assert_eq!(conn.remote_port, 443);
+        assert_eq!(conn.remote_port, Some(443));
         assert_eq!(conn.state, "ESTABLISHED");
         assert_eq!(conn.pid, Some(969));
     }
