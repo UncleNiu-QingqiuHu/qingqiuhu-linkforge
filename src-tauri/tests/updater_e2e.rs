@@ -9,6 +9,14 @@ const TEST_PUBKEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6I
 const TEST_SIG: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSYTNjMG1sRExKSHRFbXRINk1jbDc1cW05aUVZcWJCNmUxUkpNcGpWSHZXTUJWQVNtdnM0b3hxNVM1U3FYUEw3eWJpNThxVzF5VFZmNnhIQ0RTNlM1a3Y4bEpoU25wbmc4PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MTk3Njg1CWZpbGU6YXBwXzk5LjAuMF94NjQtc2V0dXAuZXhlCXZlcnNpb246OTkuMC4wClNPV1BPN2hHbGFyd1N0QWZqanFxNlVuaG1UTU5qZ1RKNmo4dGpIUWczcFhNSHYxbWhDZ01jRHRGMWtHanh4QlpNQWUvTWRTRDUvYTdHL1VPU0lpdURnPT0K";
 const TEST_BYTES: &[u8] = b"qqhu-linkforge updater test artifact v99";
 
+/// 用项目真实 tauri.conf.json 构造上下文以加载 plugins.updater 配置（含 requireSignedVersion）。
+///
+/// 注意：`tauri::generate_context!()` 在 macOS 上会生成一次 `_EMBED_INFO_PLIST` 符号，
+/// 多次直接展开会导致链接期符号重复，因此统一收敛到这个函数里只展开一次。
+fn real_context() -> tauri::Context<tauri::test::MockRuntime> {
+    tauri::generate_context!()
+}
+
 /// 供测试使用的全平台清单：仅声明当前工作流构建的四个平台键，避免在 Linux / macOS 上因缺少当前平台键而报错。
 fn test_manifest(version: &str, notes: &str, signature: &str, port: u16) -> String {
     let url = format!("http://127.0.0.1:{port}/app_99.0.0_x64-setup.exe");
@@ -95,7 +103,7 @@ fn check_downloads_and_verifies_update() {
 
     // 用项目真实 tauri.conf.json 构造上下文以加载 plugins.updater 配置（含 requireSignedVersion），
     // 再用 Builder::pubkey 换成测试公钥，避免测试依赖发布私钥。
-    let context = tauri::generate_context!();
+    let context = real_context();
     let app = mock_builder()
         .plugin(
             tauri_plugin_updater::Builder::new()
@@ -144,7 +152,7 @@ fn check_downloads_and_verifies_update() {
                 .pubkey(TEST_PUBKEY)
                 .build(),
         )
-        .build(tauri::generate_context!())
+        .build(real_context())
         .expect("构建 mock 应用");
     bad_app.manage(UpdateState::new());
     let bad_handle = bad_app.handle().clone();
