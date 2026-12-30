@@ -505,6 +505,17 @@ fn split_host_port(text: &str) -> Option<(String, u16)> {
     Some((host.to_string(), port))
 }
 
+/// 判断 netstat 输出是否带 rxbytes / txbytes 字节计数列。
+///
+/// macOS `netstat -anv` 在表头之前还会打印一行 `Active Internet connections (including servers)`，
+/// 因此不能在首行判断，需要在前若干行中查找真正的表头。
+#[cfg(target_os = "macos")]
+fn netstat_has_byte_counters(text: &str) -> bool {
+    text.lines()
+        .take(10)
+        .any(|line| line.contains("rxbytes") && line.contains("txbytes"))
+}
+
 #[cfg(target_os = "macos")]
 fn parse_netstat_line(line: &str, with_byte_counters: bool) -> Option<LocalConnection> {
     let tokens: Vec<&str> = line.split_whitespace().collect();
@@ -565,10 +576,7 @@ fn collect_platform() -> (Vec<LocalConnection>, Vec<String>) {
         {
             Ok(o) => {
                 let text = String::from_utf8_lossy(&o.stdout);
-                let with_byte_counters = text
-                    .lines()
-                    .take(1)
-                    .any(|line| line.contains("rxbytes") && line.contains("txbytes"));
+                let with_byte_counters = netstat_has_byte_counters(&text);
                 for line in text.lines() {
                     if let Some(c) = parse_netstat_line(line, with_byte_counters) {
                         out.push(c);
@@ -648,6 +656,26 @@ mod tests {
         assert_eq!(conn.remote_addr, None);
         assert_eq!(conn.remote_port, None);
         assert_eq!(conn.state, "LISTEN");
+        assert_eq!(conn.pid, Some(123));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_netstat_detects_byte_counters_after_title_line() {
+        let sample = "Active Internet connections (including servers)\n\
+Proto Recv-Q Send-Q  Local Address          Foreign Address        (state)          rxbytes      txbytes  rhiwat  shiwat    pid   epid state  options           gencnt    flags   flags1 usecnt rtncnt fltrs\n\
+tcp4       0      0  192.168.64.4.49158     140.82.114.22.443      ESTABLISHED        11000         4312  131072  131072    969      0 00102 00000000 00000000000009ef 00000080 04000800      2      0 000000\n";
+        assert!(netstat_has_byte_counters(sample), "标题行之后的表头应被识别");
+        // 取该输出中的真实行解析，PID 应落在 pid 列而不是 rhiwat 列
+        let conn = parse_netstat_line(sample.lines().nth(2).unwrap(), true).expect("带计数列的行应能解析");
+        assert_eq!(conn.pid, Some(969));
+        assert_ne!(conn.pid, Some(131072));
+
+        let legacy = "Active Internet connections (including servers)\n\
+Proto Recv-Q Send-Q  Local Address          Foreign Address        (state)      rhiwat   shiwat    pid\n\
+tcp4       0      0  127.0.0.1.631          *.*                LISTEN     131072   131072   123\n";
+        assert!(!netstat_has_byte_counters(legacy), "旧版无字节计数列时不应误判");
+        let conn = parse_netstat_line(legacy.lines().nth(2).unwrap(), false).expect("旧版行应能解析");
         assert_eq!(conn.pid, Some(123));
     }
 
