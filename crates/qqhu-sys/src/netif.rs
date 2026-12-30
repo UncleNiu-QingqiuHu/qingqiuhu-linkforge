@@ -552,6 +552,7 @@ mod unix_impl {
     }
 
     /// macOS：遍历路由表转储，找目的为 0.0.0.0 且带 RTF_GATEWAY 的项。
+    #[cfg(target_os = "macos")]
     pub fn macos_default_gateway() -> Option<Ipv4Addr> {
         use libc::{c_int, c_void};
 
@@ -600,6 +601,7 @@ mod unix_impl {
         parse_route_default(&buf)
     }
 
+    #[cfg(target_os = "macos")]
     fn parse_route_default(buf: &[u8]) -> Option<Ipv4Addr> {
         use libc::{rt_msghdr, sockaddr_in};
 
