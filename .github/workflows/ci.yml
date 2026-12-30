@@ -93,6 +93,14 @@ jobs:
         with:
           shared-key: ci-${{ matrix.os }}
 
-      - name: 运行工作区测试
+      - name: 运行工作区测试（Unix，需 root 创建 raw ICMP socket）
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          sudo -E env "PATH=$PATH" HOME="$HOME" cargo test --workspace --locked
+          sudo chown -R "$(id -u):$(id -g)" target "$HOME/.cargo" 2>/dev/null || true
+
+      - name: 运行工作区测试（Windows）
+        if: runner.os == 'Windows'
         shell: bash
         run: cargo test --workspace --locked
