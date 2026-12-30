@@ -506,7 +506,7 @@ fn split_host_port(text: &str) -> Option<(String, u16)> {
 }
 
 #[cfg(target_os = "macos")]
-fn parse_netstat_line(line: &str) -> Option<LocalConnection> {
+fn parse_netstat_line(line: &str, with_byte_counters: bool) -> Option<LocalConnection> {
     let tokens: Vec<&str> = line.split_whitespace().collect();
     if tokens.len() < 6 {
         return None;
@@ -523,8 +523,16 @@ fn parse_netstat_line(line: &str) -> Option<LocalConnection> {
     } else {
         tokens[5].to_string()
     };
-    // netstat -anv 的 TCP 行在状态列之后依次为 rhiwat shiwat pid epid …，UDP 行没有状态列
-    let pid_idx = if is_udp { 5 } else { 8 };
+    // macOS 新版本 netstat -anv 在状态列之后多了 rxbytes txbytes 两列：
+    // - 带计数列：TCP 为收/发字节、rhiwat、shiwat、pid（下标 10）；UDP 为收/发字节、rhiwat、shiwat、pid（下标 9）
+    // - 旧版无计数列：TCP 的 pid 下标为 8，UDP 为 5
+    let pid_idx = if is_udp {
+        if with_byte_counters { 9 } else { 5 }
+    } else if with_byte_counters {
+        10
+    } else {
+        8
+    };
     let pid = tokens
         .get(pid_idx)
         .and_then(|t| t.parse::<u32>().ok())
@@ -557,8 +565,12 @@ fn collect_platform() -> (Vec<LocalConnection>, Vec<String>) {
         {
             Ok(o) => {
                 let text = String::from_utf8_lossy(&o.stdout);
+                let with_byte_counters = text
+                    .lines()
+                    .take(1)
+                    .any(|line| line.contains("rxbytes") && line.contains("txbytes"));
                 for line in text.lines() {
-                    if let Some(c) = parse_netstat_line(line) {
+                    if let Some(c) = parse_netstat_line(line, with_byte_counters) {
                         out.push(c);
                     }
                 }
@@ -629,7 +641,7 @@ mod tests {
     #[test]
     fn macos_netstat_wildcard_listener_is_parsed() {
         let line = "tcp4       0      0  127.0.0.1.631          *.*                LISTEN     131072 131072   123      0 0x0100 0x00000006 0 0 0 131072 131072 0";
-        let conn = parse_netstat_line(line).expect("通配远端地址的监听行应能解析");
+        let conn = parse_netstat_line(line, false).expect("通配远端地址的监听行应能解析");
         assert_eq!(conn.protocol, "tcp4");
         assert_eq!(conn.local_addr, "127.0.0.1");
         assert_eq!(conn.local_port, 631);
@@ -637,6 +649,17 @@ mod tests {
         assert_eq!(conn.remote_port, None);
         assert_eq!(conn.state, "LISTEN");
         assert_eq!(conn.pid, Some(123));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_netstat_modern_byte_counter_columns_parse_pid() {
+        let line = "tcp4       0      0  192.168.64.4.49158     140.82.114.22.443      ESTABLISHED        11000         4312  131072  131072    969      0 00102 00000000 00000000000009ef 00000080 04000800      2      0 000000";
+        let conn = parse_netstat_line(line, true).expect("带 rxbytes/txbytes 的现代 netstat 行应能解析");
+        assert_eq!(conn.local_port, 49158);
+        assert_eq!(conn.remote_port, 443);
+        assert_eq!(conn.state, "ESTABLISHED");
+        assert_eq!(conn.pid, Some(969));
     }
 
     #[cfg(target_os = "linux")]
